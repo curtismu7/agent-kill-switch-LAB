@@ -59,6 +59,16 @@ try {
 
   await page.goto(`${base}/`);
   await page.getByTestId('mode-badge').waitFor();
+  // The page opens on the Real-or-mock modal: it says MOCK; close it before clicking through the page, and it must not come back after a reload in the same session.
+  const modal = page.getByTestId('mode-modal');
+  await modal.waitFor();
+  check((await modal.getAttribute('data-mode')) === 'mock' && /MOCK/.test(await modal.innerText()) && /every number is invented/.test(await modal.innerText()), 'the modal says MOCK and that every number is invented');
+  check((await page.locator('[data-testid="hosted-banner"], .hosted-banner').count()) === 0, 'there is no simulation banner');
+  await page.getByTestId('mode-modal-ok').click();
+  check((await modal.count()) === 0, 'Got it closes the modal');
+  await page.reload();
+  await page.getByTestId('mode-badge').waitFor();
+  check((await modal.count()) === 0, 'the modal does not come back after a reload in the same session');
   await page.getByTestId('gauges-agent-alpha').waitFor();
   check((await page.getByTestId('mode-badge').innerText()).includes('DEMO'), 'header shows the DEMO badge');
   check((await page.getByText('MODEL, UNVERIFIED').count()) > 0, 'MODEL / UNVERIFIED badges are shown where product behaviour is described');
@@ -208,6 +218,7 @@ try {
 
   const rm = await browser.newContext({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' });
   const rmPage = await rm.newPage();
+  await rmPage.addInitScript(() => { sessionStorage.setItem('ks-mode-seen-mock', '1'); sessionStorage.setItem('ks-mode-seen-real', '1'); }); // a second fresh session: skip the modal
   await rmPage.goto(base); await rmPage.getByTestId('gauges-agent-alpha').waitFor();
   await rmPage.getByRole('button', { name: 'Step', exact: true }).click();
   await rmPage.waitForFunction(() => /step 1 of/.test(document.querySelector('[data-testid="progress"]')?.textContent || ''));

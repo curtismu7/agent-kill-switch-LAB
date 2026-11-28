@@ -21,7 +21,7 @@ function setup({ state = snapshot(), events = [] } = {}) {
   api.getAudit.mockResolvedValue({ entries: [], size: 0 });
   return { set(s, e = []) { current = s; evs = [...evs, ...e]; head = evs.length; } };
 }
-beforeEach(() => { vi.resetAllMocks(); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); });
 
 test("it shows the DEMO and UNVERIFIED badges, the four-step story and both agents", async () => {
   setup();
@@ -126,17 +126,47 @@ test("the theme toggle flips data-theme", async () => {
   expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 });
 
-test("a hosted build shows the HOSTED SIMULATION banner on the page; a local build does not", async () => {
-  setup({ state: snapshot({ hosted: true }) });
-  render(<App />);
-  expect(await screen.findByTestId("hosted-banner")).toHaveTextContent("HOSTED SIMULATION");
-});
-
-test("a local build shows no hosted banner", async () => {
+test("the page opens on a MOCK modal that says everything is a mock and every number is invented, with no simulation banner; Got it closes it for the session", async () => {
   setup({ state: snapshot({ hosted: false }) });
+  const { unmount } = render(<App />);
+  const modal = await screen.findByTestId("mode-modal");
+  expect(modal).toHaveAttribute("data-mode", "mock");
+  expect(modal).toHaveTextContent(/MOCK/);
+  expect(modal).toHaveTextContent(/Everything here is a mock: a scripted agent, a stub token service and a mock gateway/);
+  expect(modal).toHaveTextContent(/nothing leaves 127\.0\.0\.1, and every number is invented/);
+  expect(modal).not.toHaveTextContent(/Hosted simulation/);
+  expect(screen.queryByTestId("hosted-banner")).toBeNull();
+  expect(document.querySelector(".hosted-banner, .banner")).toBeNull();
+  await userEvent.click(screen.getByTestId("mode-modal-ok"));
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
+  unmount();
+  vi.resetAllMocks(); setup({ state: snapshot({ hosted: false }) });
   render(<App />);
   await screen.findByTestId("mode-badge");
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
+});
+
+test("a hosted build's modal is still MOCK and says Hosted simulation, on a shared demo host, every number invented; the old HOSTED SIMULATION banner is gone", async () => {
+  setup({ state: snapshot({ hosted: true }) });
+  render(<App />);
+  await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveTextContent(/Hosted simulation: this is a mock on a shared demo host/));
+  expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+  expect(screen.getByTestId("mode-modal")).toHaveTextContent(/No tenant, no real model and no real agent is involved, and every number is invented/);
   expect(screen.queryByTestId("hosted-banner")).toBeNull();
+});
+
+test("when the server reports Real the modal says REAL and that the lab has no real server to call, and a dismissed MOCK does not hide it", async () => {
+  setup();
+  let source = "mock";
+  api.getInfo.mockImplementation(async () => ({ ...MOCK_INFO, realAvailable: true, source }));
+  api.setMode.mockImplementation(async (s) => { source = s; return { ...MOCK_INFO, realAvailable: true, source }; });
+  render(<App />);
+  await userEvent.click(await screen.findByTestId("mode-modal-ok"));
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
+  await userEvent.selectOptions(await screen.findByTestId("mode-select"), "real");
+  await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
+  expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL/);
+  expect(screen.getByTestId("mode-modal")).toHaveTextContent(/Real is not available in this build: the lab is mock only by design and has no real server to call/);
 });
 
 test("the Mock/Real toggle is in the header: Mock pressed, Real disabled with the server's reason as its tooltip", async () => {

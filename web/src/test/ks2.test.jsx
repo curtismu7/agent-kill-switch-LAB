@@ -22,7 +22,7 @@ function setup(state = snapshot(), events = []) {
   api.getRunObservability.mockResolvedValue({ record: null, message: "No run yet" });
   api.getAudit.mockResolvedValue({ entries: [], size: 0 });
 }
-beforeEach(() => { vi.resetAllMocks(); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); });
 
 test("Kill stays available while another request is in flight (the emergency control is never blocked by a slow Run)", async () => {
   setup();

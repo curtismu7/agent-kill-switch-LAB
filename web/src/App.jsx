@@ -22,6 +22,15 @@ import VerifyMark from "./components/VerifyMark.jsx";
 import ReturnLink from "./return-link/ReturnLink.jsx";
 import { readReturnContext } from "./return-link/returnTargets.js";
 import { scenarioFor } from "./handoffMap.js";
+import ModeModal from "./mode-modal/ModeModal.jsx";
+
+// The Real-or-mock modal replaced the HOSTED SIMULATION banner (and says Mock on a local build too). Hosted is Mock only, so it is a Mock line, not a mode.
+// Real is never available in a normal build (the server reports it only through a test seam), so its line says what stays true.
+const MODE_LINES = {
+  mock: "Everything here is a mock: a scripted agent, a stub token service and a mock gateway. No tenant, no real model, nothing leaves 127.0.0.1, and every number is invented.",
+  hosted: "Hosted simulation: this is a mock on a shared demo host. No tenant, no real model and no real agent is involved, and every number is invented.",
+  real: "Real is not available in this build: the lab is mock only by design and has no real server to call, so everything here is still a mock and every number is invented.",
+};
 
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
 const initialTheme = () => {
@@ -220,11 +229,6 @@ export default function App() {
 
   return (
     <>
-      {snap?.hosted && (
-        <p className="hosted-banner" role="status" data-testid="hosted-banner">
-          HOSTED SIMULATION. This is a mock on a shared demo host. No tenant, no real model and no real agent is involved, and every number is invented.
-        </p>
-      )}
       <a className="skip" href="#main">Skip to content</a>
       <a className="skip skip-kill" href="#kill-h">Skip to the kill switch</a>
       <ReturnLink app="agent-kill-switch" />
@@ -323,6 +327,7 @@ export default function App() {
           <p>The kill, trip, unrevoke, auto-reset and per-call enforcement behaviour is reproduced from the AI-DEMO2 demo environment. <strong>How real PingOne products implement revoke and caps is as modelled in the demo environment, UNVERIFIED against product documentation.</strong> This app makes no claim about real product defaults, limits or latency. The repository&apos;s docs/safety.md lists what is sourced and what is invented.</p>
         </footer>
       </main>
+      <ModeModal mode={info?.source === "real" ? "real" : "mock"} lines={{ mock: snap?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} storageKey="ks-mode" />
     </>
   );
 }
