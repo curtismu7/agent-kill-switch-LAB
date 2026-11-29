@@ -66,7 +66,7 @@ try {
   check((await page.locator('[data-testid="hosted-banner"], .hosted-banner').count()) === 0, 'there is no simulation banner');
   await page.getByTestId('mode-modal-ok').click();
   check((await modal.count()) === 0, 'Got it closes the modal');
-  await page.reload();
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/info')), page.waitForResponse((r) => r.url().endsWith('/api/state')), page.reload()]); // the modal waits for both answers
   await page.getByTestId('mode-badge').waitFor();
   check((await modal.count()) === 0, 'the modal does not come back after a reload in the same session');
   await page.getByTestId('gauges-agent-alpha').waitFor();

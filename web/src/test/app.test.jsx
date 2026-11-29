@@ -155,6 +155,25 @@ test("a hosted build's modal is still MOCK and says Hosted simulation, on a shar
   expect(screen.queryByTestId("hosted-banner")).toBeNull();
 });
 
+test("no modal until both /api/info and the state call have answered, so a hosted build never opens on the local line; none if /api/info fails", async () => {
+  setup({ state: snapshot({ hosted: true }) });
+  let answer;
+  api.getState.mockImplementation(() => new Promise((r) => { answer = () => r(snapshot({ hosted: true })); }));
+  const { unmount } = render(<App />);
+  await waitFor(() => expect(api.getInfo).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
+  answer();
+  await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveTextContent(/Hosted simulation/));
+  expect(screen.getByTestId("mode-modal")).not.toHaveTextContent(/127\.0\.0\.1/);
+  unmount();
+  vi.resetAllMocks(); sessionStorage.clear(); setup();
+  api.getInfo.mockRejectedValue(new Error("down"));
+  render(<App />);
+  await screen.findByTestId("gauges-agent-alpha");
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
+});
+
 test("when the server reports Real the modal says REAL and that the lab has no real server to call, and a dismissed MOCK does not hide it", async () => {
   setup();
   let source = "mock";
