@@ -11,6 +11,7 @@ const SCEN = [{ id: "normal", title: "Normal agent", summary: "s", teaches: "t",
 
 beforeEach(() => {
   vi.resetAllMocks();
+  sessionStorage.clear();
   api.getHealth.mockResolvedValue({ schema: "demo-health/1", state: "ready" });
   api.getInfo.mockResolvedValue({ source: "mock", realAvailable: false, realReason: "mock only" });
   api.getScenarios.mockResolvedValue({ scenarios: SCEN });

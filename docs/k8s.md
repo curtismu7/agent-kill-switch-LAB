@@ -11,7 +11,7 @@ The same image as the local standalone, run with `MODE=se-mock` on the US SE clu
   - `MODE` is not `local` or `se-mock` (an unknown value is never a silent fallback to local).
 - **Public host.** The Host guard and the same-origin write check accept exactly `KILL_SWITCH_PUBLIC_HOST`, and for writes its `https://` origin. Loopback is accepted as before. Any other Host is 421 and any other Origin is 403. The ingress passes the Host header through unchanged; there is no rewrite (a rewrite would make the Origin and Host disagree, which is the failure mode this avoids).
 - **Per-visitor workspaces** (`server/src/workspaces.js`). Each browser gets a random 128-bit id in an `HttpOnly; SameSite=Strict` cookie `ks_ws` (`Secure` in the hosted build, `Max-Age` 8 h). Each id has its own runtime: clock, token service, caps, gateway state, event buffer and audit trail. Nothing mutable is shared, so one visitor's run, kill, unrevoke, Reset or audit never reaches another visitor. The health probe is the only shared route. At most 200 workspaces are held in memory; the least recently used is dropped, and a visitor who returns after that starts fresh.
-- **Banner.** When the server reports `hosted: true` the page shows a `HOSTED SIMULATION` banner above the header. The page has no tabs and no presenter mode, so there is nothing else to label.
+- **Hosted line.** When the server reports `hosted: true` the opening Mock modal says "Hosted simulation: this is a mock on a shared demo host" (it replaced the old `HOSTED SIMULATION` banner above the header). The page has no tabs and no presenter mode, so there is nothing else to label.
 
 The cookie is a session selector, not a credential: the server never sends it anywhere, and a credential header is still refused.
 
@@ -38,7 +38,7 @@ NAMESPACE=<dns-label> IMAGE=<ref>:<tag> SE_HOST=<plain.host> OWNER_APPROVED=1 k8
 
 Exit codes: 0 ok, 1 a token left in the render, 2 bad input or usage, 3 apply not approved, 4 kubectl missing or failed.
 
-After an apply, verify by content, not by a 200: open the page and check the `HOSTED SIMULATION` banner and a working Run, and check the pod's `imageID` against the GHCR manifest digest.
+After an apply, verify by content, not by a 200: open the page and check the hosted-simulation line in the Mock modal and a working Run, and check the pod's `imageID` against the GHCR manifest digest.
 
 ## Tests
 

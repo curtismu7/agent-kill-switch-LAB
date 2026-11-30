@@ -4,7 +4,7 @@ export const HELP_SECTIONS = [
     heading: "What this lab is",
     body: [
       "Stop a runaway AI agent: caps trip on their own, an operator revokes, the next call fails. A scripted agent calls mock tools through a mock gateway; nothing leaves this machine.",
-      "The DEMO badge in the header means everything here is a mock: no tenant, no real model. On a shared host a banner adds: HOSTED SIMULATION — every number is invented."
+      "The page opens on a MOCK modal, and the DEMO badge in the header means everything here is a mock: no tenant, no real model. On a shared host the modal adds: hosted simulation — every number is invented."
     ]
   },
   {

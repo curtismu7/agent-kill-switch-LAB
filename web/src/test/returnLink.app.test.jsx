@@ -1,4 +1,4 @@
-// Opened from Customer Agent LAB: the strip (after the hosted-banner slot and the skip links), Back in the header tools, the mapped
+// Opened from Customer Agent LAB: the strip (after the skip links), Back in the header tools, the mapped
 // scenario preselected.
 import React from "react";
 import fs from "node:fs";
@@ -26,7 +26,7 @@ function setup(state = snapshot()) {
   api.getAudit.mockResolvedValue({ entries: [], size: 0 });
 }
 beforeEach(() => { vi.resetAllMocks(); setup(); });
-afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
+afterEach(() => { cleanup(); sessionStorage.clear(); window.history.replaceState(null, "", "/"); });
 
 describe("return link", () => {
   it("the vendored files match return-link.sha256, which names the parent commit", () => {
@@ -53,13 +53,13 @@ describe("return link", () => {
     await waitFor(() => expect(screen.getByTestId("scenario-select")).toHaveValue("rate-loop"));
   });
 
-  it("hosted: the banner stays first and the strip comes right after it (skip links between are visually hidden)", async () => {
+  it("hosted: no banner any more; the strip is the first thing on the page, right before the header (skip links between are visually hidden)", async () => {
     setup(snapshot({ hosted: true }));
     window.history.replaceState(null, "", "/?from=customer-agent&uc=UC39");
     render(<App />);
-    const banner = await screen.findByTestId("hosted-banner");
-    const strip = screen.getByRole("note", NOTE);
-    expect(banner.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const strip = await screen.findByRole("note", NOTE);
+    expect(screen.queryByTestId("hosted-banner")).toBeNull();
+    expect(document.querySelector(".hosted-banner")).toBeNull();
     expect(strip.nextElementSibling.tagName).toBe("HEADER");
     await waitFor(() => expect(screen.getByTestId("scenario-select")).toHaveValue("manual-kill"));
   });
