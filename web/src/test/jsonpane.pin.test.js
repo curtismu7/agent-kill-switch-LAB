@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 
 const CANONICAL = {
   "JsonPane.jsx": "23b77832335718e30b6f62322f520ac6ada3d84be703316fa805b72bede4b48b",
-  "JsonPane.css": "1e794d9470cf3b42d82b99927fcdcc41e5f61024afac92c926cae7afb66a8fbc",
+  "JsonPane.css": "2ddd05f38fb74706727cafca3b0229dd29879beace0052e8b9a686e8862918f3",
 };
 const sha = (file) => createHash("sha256").update(fs.readFileSync(path.join(process.cwd(), "src", "components", file))).digest("hex");
 
