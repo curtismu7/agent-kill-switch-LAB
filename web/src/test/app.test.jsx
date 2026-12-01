@@ -122,7 +122,8 @@ test("the theme toggle flips data-theme", async () => {
   render(<App />);
   await screen.findByTestId("mode-badge");
   const before = document.documentElement.getAttribute("data-theme");
-  await userEvent.selectOptions(screen.getByTestId("theme-select"), "dark");
+  await userEvent.click(screen.getByTestId("view-menu"));
+  await userEvent.click(screen.getByTestId("view-theme-dark"));
   expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 });
 
@@ -182,7 +183,7 @@ test("when the server reports Real the modal says REAL and that the lab has no r
   render(<App />);
   await userEvent.click(await screen.findByTestId("mode-modal-ok"));
   expect(screen.queryByTestId("mode-modal")).toBeNull();
-  await userEvent.selectOptions(await screen.findByTestId("mode-select"), "real");
+  await userEvent.click(await screen.findByTestId("mode-real"));
   await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
   expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL/);
   expect(screen.getByTestId("mode-modal")).toHaveTextContent(/Real is not available in this build: the lab is mock only by design and has no real server to call/);
@@ -191,11 +192,11 @@ test("when the server reports Real the modal says REAL and that the lab has no r
 test("the Mock/Real toggle is in the header: Mock pressed, Real disabled with the server's reason as its tooltip", async () => {
   setup();
   const { container } = render(<App />);
-  const header = container.querySelector("header.shell-bar");
-  const select = await within(header).findByTestId("mode-select");
-  await waitFor(() => expect(select).toHaveValue("mock"));
-  const real = select.querySelector('option[value="real"]');
-  expect(real).toBeDisabled();
+  container.querySelector("header.shell-bar");
+  const mock = await screen.findByTestId("mode-mock");
+  await waitFor(() => expect(mock).toHaveAttribute("aria-pressed", "true"));
+  const real = screen.getByTestId("mode-real");
+  expect(real).toHaveAttribute("aria-disabled", "true");
   expect(real.title).toMatch(/no real server to call/);
 });
 
@@ -205,18 +206,17 @@ test("clicking the toggle POSTs the mode, then loads info, scenarios and state a
   api.getInfo.mockImplementation(async () => ({ ...MOCK_INFO, realAvailable: true, source }));
   api.setMode.mockImplementation(async (s) => { source = s; return { ...MOCK_INFO, realAvailable: true, source }; });
   render(<App />);
-  const select = await screen.findByTestId("mode-select");
-  await waitFor(() => expect(select).toHaveValue("real"));
+  await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"));
   await screen.findByTestId("gauges-agent-alpha");
   const before = { scenarios: api.getScenarios.mock.calls.length, state: api.getState.mock.calls.length, health: api.getHealth.mock.calls.length };
-  await userEvent.selectOptions(select, "mock");
+  await userEvent.click(screen.getByTestId("mode-mock"));
   expect(api.setMode).toHaveBeenCalledWith("mock");
-  await waitFor(() => expect(select).toHaveValue("mock"));
+  await waitFor(() => expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true"));
   await waitFor(() => expect(api.getScenarios.mock.calls.length).toBe(before.scenarios + 1));
   expect(api.getHealth.mock.calls.length).toBe(before.health + 1);
   expect(api.getState.mock.calls.length).toBeGreaterThan(before.state);
-  await userEvent.selectOptions(select, "real");
-  await waitFor(() => expect(select).toHaveValue("real"));
+  await userEvent.click(screen.getByTestId("mode-real"));
+  await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"));
   await waitFor(() => expect(api.getScenarios.mock.calls.length).toBe(before.scenarios + 2));
 });
 
@@ -225,11 +225,10 @@ test("a refused switch (409) shows the server's message, loads nothing again and
   api.getInfo.mockResolvedValue({ ...MOCK_INFO, realAvailable: true });
   api.setMode.mockRejectedValue(Object.assign(new Error("Real mode is not available: nothing to call."), { status: 409 }));
   render(<App />);
-  const select = await screen.findByTestId("mode-select");
-  await waitFor(() => expect(select.querySelector('option[value="real"]')).toBeEnabled());
+  await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "false"));
   const before = api.getScenarios.mock.calls.length;
-  await userEvent.selectOptions(select, "real");
+  await userEvent.click(screen.getByTestId("mode-real"));
   await waitFor(() => expect(screen.getByText("Real mode is not available: nothing to call.")).toBeInTheDocument());
-  expect(select).toHaveValue("mock");
+  expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
   expect(api.getScenarios.mock.calls.length).toBe(before);
 });
