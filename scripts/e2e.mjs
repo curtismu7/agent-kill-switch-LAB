@@ -18,6 +18,14 @@ const WAIT_MS = Number(process.env.KS_E2E_WAIT_MS) > 0 ? Number(process.env.KS_E
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = process.env.E2E_SHOTS || path.join(root, '.data', 'e2e-screenshots');
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+// Theme moved from a <select> into the header: View menu, or the Menu sheet on a phone. Open, pick, close.
+async function setTheme(page, value) {
+  const wide = await page.getByTestId('view-menu').isVisible();
+  const opener = page.getByTestId(wide ? 'view-menu' : 'menu-button');
+  await opener.click();
+  await page.getByTestId(`${wide ? 'view' : 'sheet'}-theme-${value}`).click();
+  await opener.click();
+}
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) failures += 1; };
 
@@ -55,7 +63,11 @@ try {
   const waitStatus = (re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector('[data-testid="run-status"]').textContent), re.source, { timeout: WAIT_MS });
   const pill = (agent) => page.locator(`[data-testid="switch-${agent}"] .pill`).innerText();
   const pick = (id) => page.selectOption('[data-testid="scenario-select"]', id);
-  const reset = async () => { await page.getByRole('button', { name: 'Reset', exact: true }).click(); await waitStatus(/Everything reset/); };
+  const reset = async () => {
+    const button = page.getByRole('button', { name: 'Reset', exact: true });
+    if (!(await button.isVisible())) await page.getByTestId('menu-button').click(); // phone: Reset is in the Menu sheet
+    await button.click(); await waitStatus(/Everything reset/);
+  };
 
   await page.goto(`${base}/`);
   await page.getByTestId('mode-badge').waitFor();
@@ -165,7 +177,7 @@ try {
   // Dark theme and the final state, screenshots.
   await reset(); await pick('stale-token-gap');
   await page.getByRole('button', { name: 'Run', exact: true }).click(); await waitStatus(/^Ran /);
-  await page.getByTestId('theme-select').selectOption('dark'); // the top-menu theme control (Auto / Light / Dark)
+  await setTheme(page, 'dark'); // the top-menu theme control (Auto / Light / Dark)
   check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === 'dark', 'theme toggle switches to dark');
   await shot('stale-token-gap-dark');
   await pick('rate-loop'); await page.getByRole('button', { name: 'Run', exact: true }).click(); await waitStatus(/Ran "Loop/);
@@ -177,7 +189,7 @@ try {
   const sw390 = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   check(sw390.sw <= sw390.iw, `no horizontal scroll at 390px (scrollWidth ${sw390.sw}, innerWidth ${sw390.iw})`);
   await shot('mobile-390-dark');
-  await page.getByTestId('theme-select').selectOption('light');
+  await setTheme(page, 'light');
   await sleep(200);
   check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === 'light', 'theme picker switches back to light');
   const sw390l = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
