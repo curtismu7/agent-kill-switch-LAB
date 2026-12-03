@@ -66,10 +66,12 @@ test('static serving opens no write path and takes no credentials', async (t) =>
 
 test('without a built UI, or with webDist null, GET / is a JSON 404', async (t) => {
   for (const dist of [path.join(os.tmpdir(), 'ks-no-such-dist'), null]) {
-    const port = await boot(t, dist);
-    const res = await request(port, 'GET', '/');
-    assert.equal(res.status, 404);
-    assert.equal(res.json.error, 'not_found');
+    await t.test(String(dist), async (t) => {
+      const port = await boot(t, dist);
+      const res = await request(port, 'GET', '/');
+      assert.equal(res.status, 404);
+      assert.equal(res.json.error, 'not_found');
+    });
   }
 });
 

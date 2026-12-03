@@ -13,11 +13,12 @@ import { ModelBadge } from "./components/Badges.jsx";
 import RunObs from "./components/RunObs.jsx";
 import Story from "./components/Story.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
-import HelpDialog from "./help-dialog/HelpDialog.jsx";
+import HelpPanel from "./components/HelpPanel.jsx";
 import { HELP_SECTIONS } from "./helpContent";
 import Tokens from "./components/Tokens.jsx";
-import TopMenu from "./top-menu/TopMenu";
-import ShelfLink from "./components/ShelfLink.jsx";
+import { applyFontSize } from "./top-menu/TopMenu";
+import CompactTopMenu from "./components/CompactTopMenu.jsx";
+import HelpFab from "./components/HelpFab.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
 import ReturnLink from "./return-link/ReturnLink.jsx";
 import { readReturnContext } from "./return-link/returnTargets.js";
@@ -43,6 +44,26 @@ export const BASE_MS = 1400;
 const SPEEDS = [["0.5", "0.5x"], ["1", "1x"], ["2", "2x"], ["4", "4x"]];
 const EVENT_KEEP = 500;
 const sleep = (n) => new Promise((r) => { setTimeout(r, n); });
+const DESTINATIONS = [{ id: "run", label: "Run" }, { id: "diagram", label: "Diagram" }, { id: "talk", label: "Talk track" }];
+
+function Navigation({ tab, onSelect }) {
+  return <nav className="shell-bar__nav" aria-label="Agent Kill Switch views"><div role="tablist" aria-label="Agent Kill Switch views">
+    {DESTINATIONS.map((destination) => <a key={destination.id} href={`#${destination.id}`}
+      role="tab" aria-selected={tab === destination.id} aria-controls={`panel-${destination.id}`}
+      tabIndex={tab === destination.id ? 0 : -1} onClick={(event) => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); onSelect(destination.id);
+      }} onKeyDown={(event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const current = DESTINATIONS.findIndex((d) => d.id === tab);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? DESTINATIONS.length - 1
+          : (current + (event.key === "ArrowRight" ? 1 : -1) + DESTINATIONS.length) % DESTINATIONS.length;
+        onSelect(DESTINATIONS[next].id);
+        event.currentTarget.parentElement?.querySelectorAll('[role="tab"]')[next]?.focus();
+      }} aria-current={tab === destination.id ? "page" : undefined}>{destination.label}</a>)}
+  </div></nav>;
+}
 
 export default function App() {
   // Opened from Customer Agent LAB: preselect the matching scenario (handoffMap.js), once, on load.
@@ -70,8 +91,15 @@ export default function App() {
   const [reason, setReason] = useState("");
   const [inFlight, setInFlight] = useState("finish");
   const [resetBudget, setResetBudget] = useState(false);
-  const [showTalk, setShowTalk] = useState(false);
+  const [tab, setTab] = useState(() => {
+    const candidate = window.location.hash.slice(1);
+    return ["run", "diagram", "talk"].includes(candidate) ? candidate : "run";
+  });
+  const [shelfUrl, setShelfUrl] = useState(null);
+  const [present, setPresent] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [fontSize, setFontSize] = useState(() => ["S", "M", "L"].includes(safe(() => localStorage.getItem("ks-font"), "M")) ? safe(() => localStorage.getItem("ks-font"), "M") : "M");
+  const [visualMode, setVisualMode] = useState(true);
   const cursor = useRef(0);
   const first = useRef(true);
   const simId = useRef(0);
@@ -85,6 +113,10 @@ export default function App() {
   }, [theme]);
 
   const setThemePersist = (t) => { setTheme(t); safe(() => localStorage.setItem("ks-theme", t)); };
+  const getJsonShelf = () => fetch("/api/shelf", { headers: { Accept: "application/json" }, credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => setShelfUrl(data?.shelfUrl || null))
+    .catch(() => setShelfUrl(null));
   const refresh = useCallback(async () => {
     try {
       const [s, ev, a] = await Promise.all([getState(), getEvents(cursor.current), getAudit()]);
@@ -224,103 +256,118 @@ export default function App() {
 
   const onVerify = () => guard(async () => { setVerify(await verifyAudit()); });
 
+  useEffect(() => { getJsonShelf(); }, []);
+  useEffect(() => { applyFontSize(fontSize); safe(() => localStorage.setItem("ks-font", fontSize || "M")); }, [fontSize]);
+  useEffect(() => {
+    const onKey = (event) => {
+      if (document.querySelector('[role="dialog"][aria-modal="true"], .rn-backdrop, .fd-backdrop, dialog[open]') || event.ctrlKey || event.metaKey || event.altKey || event.target.matches("input, textarea, select, [contenteditable]")) return;
+      if (event.key.toLowerCase() === "p") setPresent((value) => !value);
+      if (event.key === "Escape") setPresent(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const selectTab = (next) => {
+    if (!['run', 'diagram', 'talk'].includes(next)) return;
+    setTab(next);
+    try { window.history.replaceState(null, "", `#${next}`); } catch { /* local state is enough */ }
+  };
+  useEffect(() => {
+    const onHash = () => selectTab(window.location.hash.slice(1));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const showTalk = tab === "talk";
+
   const caption = lastEntry
     ? `Last step: ${lastEntry.action === "call" ? `${lastEntry.agent} called ${lastEntry.tool}: ${lastEntry.allowed ? "allowed" : `refused at ${lastEntry.stage} (${lastEntry.reason})`}` : lastEntry.action}.`
     : "Run, Step or Simulate and the diagram follows each real step. Drag any box to rearrange.";
 
+  const controls = (
+    <section className="panel controls run-controls" aria-labelledby="ctl-h">
+      <h2 id="ctl-h"><span className="step-num" data-n="1" aria-hidden="true"></span>Run it</h2>
+      <div className="ctl-row">
+        <label>Scenario
+          <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} data-testid="scenario-select">
+            {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn primary" onClick={onRun} disabled={busy || !scenarioId}>Run</button>
+        <button type="button" className="btn" onClick={onStep} disabled={busy || !scenarioId}>Step</button>
+        <button type="button" className="btn" onClick={onSimulate} disabled={!scenarioId} aria-pressed={simulating}>{simulating ? "Pause" : "Simulate"}</button>
+        <label>Speed
+          <select value={speed} onChange={(e) => setSpeed(e.target.value)}>
+            {SPEEDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="hint">Run plays the whole script at once. Step does one action. Simulate steps for real at the chosen speed, so you can pull the kill switch part-way. Reset clears everything, including the diagram layout. A scenario will not start while an operator kill is in force: unrevoke it first, or Reset.</p>
+      <p className="status" role="status" aria-live="polite" data-testid="run-status">{status}</p>
+      {run && <p className="progress" data-testid="progress">Run {run.id}: step {run.cursor} of {run.total}{run.done ? ", finished" : ""}.</p>}
+      {run?.done && run.expectation && (
+        <details className="expect" open={!run.expectation.ok}>
+          <summary data-testid="expect-summary">{run.expectation.ok ? "✓ Expected end state reached" : "▲ End state differs from the script"} ({run.expectation.checks.filter((c) => c.pass).length} of {run.expectation.checks.length} checks){intervened ? " - you intervened, so differences are expected" : ""}</summary>
+          <ul>{run.expectation.checks.map((c, i) => <li key={i} className={c.pass ? "v-ok" : "v-bad"}>{c.pass ? "✓" : "✕"} {c.agent} {c.field}: expected {String(c.expected)}, got {String(c.actual)}</li>)}</ul>
+        </details>
+      )}
+    </section>
+  );
+
   return (
-    <>
+    <div className={`ak-app${present ? " ak-app--present" : ""}`}>
       <a className="skip" href="#main">Skip to content</a>
-      <a className="skip skip-kill" href="#kill-h">Skip to the kill switch</a>
+      <a className="skip skip-kill" href="#kill-h" onClick={() => selectTab("run")}>Skip to the kill switch</a>
       <ReturnLink app="agent-kill-switch" />
-      <header className="shell-bar">
+      <header className="shell-bar ak-topbar">
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">KS</span>
           <h1>Agent Kill Switch</h1>
-          <span className="badge demo" data-testid="mode-badge" title="Everything here is a mock: no tenant, no real model, nothing leaves 127.0.0.1.">DEMO</span>
+          <span className="sr-only" data-testid="mode-badge">{info?.source === "real" ? "REAL" : "DEMO"}</span>
         </span>
-        <nav className="shell-nav" aria-label="Pages">
-          <a href="#main" aria-current="page">Kill switch</a>
-        </nav>
-        <TopMenu
-          mode={{ value: info?.source === "real" ? "real" : "mock", onChange: (s) => guard(() => onSelectMode(s)), realAvailable: info ? info.realAvailable === true : null, realHint: info && !info.realAvailable ? info.realReason : undefined }}
+        <CompactTopMenu
+          mode={{ value: info?.source === "real" ? "real" : "mock", onChange: onSelectMode, realAvailable: info ? info.realAvailable === true : null, realHint: info && !info.realAvailable ? info.realReason : undefined }}
           theme={{ value: theme, onChange: setThemePersist }}
-          help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
+          fontSize={{ value: fontSize, onChange: setFontSize }}
+          shelfUrl={shelfUrl || undefined}
+          present={{ active: present, onToggle: () => setPresent((value) => !value), label: "Present" }}
           version={info?.version || null}
           onReset={onReset}
-          talkTrack={{ active: showTalk, onToggle: () => setShowTalk((v) => !v) }}
+          talkTrack={{ active: showTalk, onToggle: () => selectTab(showTalk ? "run" : "talk") }}
+          extra={<span className="shell-extras"><VerifyMark id="agent-kill-switch" /><ReturnLink app="agent-kill-switch" variant="header" /></span>}
         >
-          <ReturnLink app="agent-kill-switch" variant="header" />
-          <ShelfLink />
-          <VerifyMark id="agent-kill-switch" />
-          <ModelBadge />
-        </TopMenu>
+          <Navigation tab={tab} onSelect={selectTab} />
+          <span className="seg src app-mode-sheet" role="group" aria-label="Mode">
+            <button type="button" aria-pressed={info?.source !== "real"} onClick={() => onSelectMode("mock")}>Mock</button>
+            <button type="button" aria-pressed={info?.source === "real"} aria-disabled={info?.realAvailable === false} title={info?.realAvailable === false ? info?.realReason : undefined} onClick={() => { if (info?.realAvailable !== false) onSelectMode("real"); }}>Real</button>
+          </span>
+          <ReturnLink app="agent-kill-switch" variant="header" className="tbtn app-return-sheet" />
+        </CompactTopMenu>
       </header>
 
-      <main id="main" tabIndex={-1}>
-        <p className="tag">Stop a runaway AI agent: caps trip, an operator revokes, the next call fails.</p>
-        {error && <p className="banner" role="alert">{error}</p>}
-        {health?.unreachable && <p className="banner" role="alert">The health endpoint did not answer.</p>}
+      <main id="main" tabIndex={-1} className="ak-main">
+        <div className="run-hero"><p className="tag">Stop a runaway AI agent: caps trip, an operator revokes, the next call fails.</p></div>
+        {error && <p className="notice" data-tone="error" role="alert">{error}</p>}
+        {health?.unreachable && <p className="notice" data-tone="error" role="alert">The health endpoint did not answer.</p>}
         <div className="sr-only" role="alert" data-testid="stop-alert">{alertText}</div>
-
-        <Story stage={stage} scenario={scenario} />
-
-        {showTalk && <TalkTrack />}
-
-        <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agent-kill-switch-LAB#readme" />
-
-        <section className="panel controls" aria-labelledby="ctl-h">
-          <h2 id="ctl-h"><span className="step-num" data-n="1" aria-hidden="true"></span>Run it</h2>
-          <div className="ctl-row">
-            <label>Scenario
-              <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} data-testid="scenario-select">
-                {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-              </select>
-            </label>
-            <button type="button" className="btn primary" onClick={onRun} disabled={busy || !scenarioId}>Run</button>
-            <button type="button" className="btn" onClick={onStep} disabled={busy || !scenarioId}>Step</button>
-            <button type="button" className="btn" onClick={onSimulate} disabled={!scenarioId} aria-pressed={simulating}>{simulating ? "Pause" : "Simulate"}</button>
-            <label>Speed
-              <select value={speed} onChange={(e) => setSpeed(e.target.value)}>
-                {SPEEDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-              </select>
-            </label>
-          </div>
-          <p className="hint">Run plays the whole script at once. Step does one action. Simulate steps for real at the chosen speed, so you can pull the kill switch part-way. Reset clears everything, including the diagram layout. A scenario will not start while an operator kill is in force: unrevoke it first, or Reset.</p>
-          <p className="status" role="status" aria-live="polite" data-testid="run-status">{status}</p>
-          {run && <p className="progress" data-testid="progress">Run {run.id}: step {run.cursor} of {run.total}{run.done ? ", finished" : ""}.</p>}
-          {run?.done && run.expectation && (
-            <details className="expect" open={!run.expectation.ok}>
-              <summary data-testid="expect-summary">{run.expectation.ok ? "✓ Expected end state reached" : "▲ End state differs from the script"} ({run.expectation.checks.filter((c) => c.pass).length} of {run.expectation.checks.length} checks){intervened ? " - you intervened, so differences are expected" : ""}</summary>
-              <ul>{run.expectation.checks.map((c, i) => <li key={i} className={c.pass ? "v-ok" : "v-bad"}>{c.pass ? "✓" : "✕"} {c.agent} {c.field}: expected {String(c.expected)}, got {String(c.actual)}</li>)}</ul>
-            </details>
-          )}
-        </section>
-
-        <section className="panel" aria-labelledby="flow-h">
+        {!present && tab !== "talk" && <Story stage={stage} scenario={scenario} />}
+        {tab === "diagram" && <div className="diagram-run-controls">{controls}</div>}
+        {tab === "talk" && <div className="talk-track-only" role="tabpanel" id="panel-talk" aria-label="Talk track"><TalkTrack /></div>}
+        {tab === "run" && <div className="run-destination" role="tabpanel" id="panel-run" aria-label="Run">{controls}</div>}
+        <div role={tab === "diagram" ? "tabpanel" : undefined} id="panel-diagram" aria-label={tab === "diagram" ? "Diagram" : undefined} hidden={tab === "talk"}><section className="panel Flow" aria-labelledby="flow-h">
           <h2 id="flow-h"><span className="step-num" data-n="2" aria-hidden="true"></span>Where each call goes</h2>
-          <Flow path={path} counts={counts} theme={theme} resetKey={resetKey} caption={caption} />
-        </section>
-
-        {agents.length > 0 && (
-          <div className="cols">
-            <section className="panel" aria-labelledby="caps-h">
-              <h2 id="caps-h"><span className="step-num" data-n="3" aria-hidden="true"></span>Caps</h2>
-              <Gauges agents={agents} />
-            </section>
-            <KillPanel num={4} agents={agents} global={global} operator={operator} setOperator={setOperator} reason={reason} setReason={setReason}
-              inFlight={inFlight} setInFlight={setInFlight} resetBudget={resetBudget} setResetBudget={setResetBudget} busy={busy} onKill={onKill} onUnrevoke={onUnrevoke} />
-            <Feed events={events} />
-            <GapTimeline gap={gaps.at(-1) || null} tokens={tokens} config={config} nowMs={nowMs} />
-            <Tokens tokens={tokens} nowMs={nowMs} ttlMs={config.tokenTtlMs} />
-            <BlastRadius agents={agents} global={global} />
-            <AuditPanel audit={audit} verify={verify} onVerify={onVerify} busy={busy} />
-          </div>
-        )}
-
-        <div className="panel">
-          <RunObs run={run} tick={events.at(-1)?.seq ?? 0} source={info?.source === "real" ? "real" : "mock"} />
-        </div>
+          <Flow path={path} counts={counts} theme={theme} resetKey={resetKey} caption={caption} visualMode={visualMode} onVisualModeChange={setVisualMode} />
+        </section></div>
+        {tab === "run" && agents.length > 0 && <div className="cols control-room-layout">
+          <section className="panel" aria-labelledby="caps-h"><h2 id="caps-h"><span className="step-num" data-n="3" aria-hidden="true"></span>Caps</h2><Gauges agents={agents} /></section>
+          <KillPanel num={4} agents={agents} global={global} operator={operator} setOperator={setOperator} reason={reason} setReason={setReason}
+            inFlight={inFlight} setInFlight={setInFlight} resetBudget={resetBudget} setResetBudget={setResetBudget} busy={busy} onKill={onKill} onUnrevoke={onUnrevoke} />
+          <Feed events={events} />
+          <GapTimeline gap={gaps.at(-1) || null} tokens={tokens} config={config} nowMs={nowMs} />
+          <Tokens tokens={tokens} nowMs={nowMs} ttlMs={config.tokenTtlMs} />
+          <BlastRadius agents={agents} global={global} />
+          <AuditPanel audit={audit} verify={verify} onVerify={onVerify} busy={busy} />
+        </div>}
+        {tab !== "talk" && <div className="panel"><RunObs run={run} tick={events.at(-1)?.seq ?? 0} source={info?.source === "real" ? "real" : "mock"} /></div>}
 
         <footer className="prov">
           <h2>What is real here, and what is not</h2>
@@ -328,7 +375,9 @@ export default function App() {
           <p>The kill, trip, unrevoke, auto-reset and per-call enforcement behaviour is reproduced from the AI-DEMO2 demo environment. <strong>How real PingOne products implement revoke and caps is as modelled in the demo environment, UNVERIFIED against product documentation.</strong> This app makes no claim about real product defaults, limits or latency. The repository&apos;s docs/safety.md lists what is sourced and what is invented.</p>
         </footer>
       </main>
+      <HelpFab onClick={() => setHelpOpen(true)} />
+      <HelpPanel isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agent-kill-switch-LAB#readme" />
       <ModeModal mode={info && snap ? (info.source === "real" ? "real" : "mock") : null} lines={{ mock: snap?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} storageKey="ks-mode" />
-    </>
+    </div>
   );
 }

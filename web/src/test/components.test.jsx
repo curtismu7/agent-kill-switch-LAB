@@ -30,7 +30,7 @@ test("money gauge burns down: remaining shrinks as spend grows, cap line at the 
 test("the diagram has the eight boxes and highlights where the last call stopped", () => {
   render(<Flow path={{ nodes: ["agent", "revoke", "rate"], edges: ["e-call"], bad: "rate" }} counts={{ agent: 6 }} theme="light" caption="c" />);
   expect(document.querySelectorAll(".react-flow__node")).toHaveLength(8);
-  for (const t of ["Token service", "Kill switch", "Audit trail", "Agent", "1 Revocation check", "2 Rate cap", "3 Cost cap", "Tools"]) expect(screen.getByText(t)).toBeInTheDocument();
+  expect([...document.querySelectorAll(".react-flow__node strong")].map((node) => node.textContent)).toEqual(["Token service", "Kill switch", "Audit trail", "Agent", "1 Revocation check", "2 Rate cap", "Tools", "3 Cost cap"]);
   expect(document.querySelector('[data-node="rate"]').className).toMatch(/\bbad\b/);
   expect(document.querySelector('[data-node="tools"]').className).toMatch(/\bdim\b/);
   expect(screen.getByText("c")).toBeInTheDocument();
