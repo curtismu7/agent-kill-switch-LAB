@@ -235,9 +235,11 @@ try {
   await shot('diagram-text-dark');
   await page.getByRole('button', { name: 'React Flow diagram', exact: true }).click();
   await page.getByRole('button', { name: 'Reset view', exact: true }).click();
+  const auditId = await auditNode.getAttribute('data-id');
+  await page.waitForFunction(({ before, id }) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.getAttribute('style') === before, { before: positionBefore, id: auditId });
+  check(await auditNode.getAttribute('style') === positionBefore, 'Reset view restores the dragged Audit node to its public DOM position');
   await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform !== before, viewportAfterDrag);
   check(await graphTransform() !== viewportAfterDrag, 'Reset view restores the diagram viewport');
-  check(await auditNode.getAttribute('style') === positionBefore, 'Reset view restores the dragged Audit node to its public DOM position');
   await shot('diagram-dark');
   await setTheme(page, 'light');
   await shot('diagram-light');
