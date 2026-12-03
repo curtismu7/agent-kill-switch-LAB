@@ -6,7 +6,7 @@ Standard: `docs/specs/2026-11-29-final-ui-standard.md` in AI-DEMO-Standalone; ca
 
 Classification: agent run **none** · business story **yes** · Story mode **no** · take **no**.
 
-State at the end: **IN PROGRESS — local verification complete; independent exact-head review, draft publication, fresh CI and owner visual acceptance pending.** This file is not merge authorization.
+State at the end: **IN PROGRESS — local verification and independent exact-head review complete; draft publication, fresh CI and owner visual acceptance pending.** This file is not merge authorization.
 
 - [x] **2 — Palette and shared packages.** The canonical run-observability and top-menu sources were vendored without local edits. The refreshed run-observability pin and canonical standalone stylesheet pin pass. Direct comparison of the eight shared production files present in this lab against `da1b968c` is byte-equal; no canonical shared file was edited or created locally. The server reader listed in the shared pin metadata is optional and is not carried by this lab.
 - [x] **3 — Header.** The pinned TopMenu supplies Mock/Real, Present, Talk track, Reset, Shelf, View/theme/text-size and version information. App-owned `CompactTopMenu` adds only responsive/navigation integration around it. Run, Diagram and Talk track remain reachable above and below the 900px compact boundary; there are no duplicate IDs. Compact destination selection commits before bubble-phase dismissal; Escape and outside dismissal restore menu-button focus. The full operator and agent control set is retained. VerifyMark and return navigation remain in the header extras, with the compact return route retained separately.
@@ -33,9 +33,11 @@ The compact-menu regression verifies that destination selection is committed and
 
 The obsolete red-check mutation removed the React Flow remount key. It was replaced with the public-position invariant, not dropped. The red-check copy also originally omitted existing imports outside `web/`; its baseline failed before reaching any assertion. The copy now includes those dependencies, and its independent baseline is green before mutations are applied.
 
-## Parked / pending
+## Independent exact-head review
 
-- Independent exact-head review: **pending**.
+Independent review of exact `ef41f7cdae26b8b891fa4e7340d1c570486a4a9e` against `b2c3b9810c33d68f3ab5375d055d215c7a128a85` reports **no findings**. The reviewer directly inspected the delta and relevant sources, independently reproduced the header-Reset red/green result, probed Reset from Talk track with a hidden Diagram, reran the full 343-test suite and 23/23 web plus 63/63 server matrices, rebuilt the 228-module production UI, passed the browser suite and doctor, checked canonical/pin/forbidden-string evidence and inspected all 29 screenshots. The review did not change files. Residual limits: Chromium only; host-resolution timing and other engines were not exercised; the new assertion samples one node's position rather than all eight.
+
+## Parked / pending
 - Draft PR and fresh CI: **pending**; no merge, deployment, tenant/Real operation, container/submodule change or recording is authorized or performed.
 - Owner visual acceptance: **pending**. It is not merge authorization.
 - Stale shared UI-pattern `index` allowlist entry: remains outside this app-only conversion; its three discovered pages are clean and none is enforced.
