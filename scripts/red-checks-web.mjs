@@ -27,7 +27,9 @@ const MUTATIONS = [
   ['skip link to the kill switch points nowhere', 'App.jsx', 'href="#kill-h"', 'href="#nowhere"'],
   ['the kill heading cannot take focus', 'components/KillPanel.jsx', '<h2 id="kill-h" tabIndex={-1}>', '<h2 id="kill-h">'],
   ['diagram boxes are tab stops again', 'components/Flow.jsx', 'nodesFocusable={false} ', ''],
-  ['Reset view does not restore the public node positions', 'components/Flow.jsx', '    setMoved(START);\n    await reactFlow.fitView', '    // The viewport still refits, but dragged boxes would remain moved.\n    await reactFlow.fitView'],
+  ['Reset view does not restore the public node positions', 'components/Flow.jsx', '    setMoved(START);\n    await fitGraph()', '    // The viewport still refits, but dragged boxes would remain moved.\n    await fitGraph()'],
+  // The application Reset viewport invariant requires a measurable canvas; scripts/e2e.mjs
+  // covers its zoom/pan, node positions and single-mount behavior in production Chromium.
   ['Simulate resets over an operator kill', 'App.jsx', '(snap?.operatorKills?.length ?? 0) > 0', 'false'],
   ['any 409 on Step is reported as a finished run', 'App.jsx', 'e.code === "run_finished"', 'e.status === 409'],
   ['the feed is an ordered list with role=log again', 'components/Feed.jsx', '<div className="feed" role="log" tabIndex={0}', '<div className="feed" role="log"'],

@@ -371,20 +371,33 @@ try {
   check(atKill, `from the skip link, Kill agent-alpha is ${presses} Tab presses away (was 28)`);
   check((await page.locator('.react-flow__node[tabindex="0"]').count()) === 0, 'diagram boxes are not tab stops');
 
-  // This run follows the phone refit, so compare public node coordinates rather than screen pixels.
+  // Header Reset restores viewport geometry too. jsdom cannot reliably exercise this;
+  // use real visible canvas controls and assert the original viewport and public positions.
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.getByRole('tab', { name: 'Diagram', exact: true }).click();
   const audit = page.locator('.react-flow__node[data-id="audit"]');
   const nodeStyle = () => audit.getAttribute('style');
   await audit.scrollIntoViewIfNeeded();
   const position0 = await nodeStyle();
+  const headerViewport0 = await graphTransform();
+  await page.locator('.react-flow').evaluate((node) => { node.dataset.e2eMounted = 'kept'; });
+  await page.getByRole('button', { name: 'Zoom In', exact: true }).click();
+  await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform !== before, headerViewport0, { timeout: WAIT_MS });
+  const headerViewportZoomed = await graphTransform();
   const bb = await audit.boundingBox();
   await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
   await page.mouse.move(bb.x + bb.width / 2 + 60, bb.y + bb.height / 2, { steps: 6 }); await page.mouse.up();
   await page.waitForFunction((before) => document.querySelector('.react-flow__node[data-id="audit"]')?.getAttribute('style') !== before, position0);
   check(/\d/.test(position0) && await nodeStyle() !== position0, 'dragging the audit box moves its public node position');
+  await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform !== before, headerViewport0, { timeout: WAIT_MS });
+  check(await graphTransform() !== headerViewport0, 'the visible diagram Zoom In changes its viewport before header Reset');
   await reset();
-  await page.waitForFunction((before) => document.querySelector('.react-flow__node[data-id="audit"]')?.getAttribute('style') === before, position0);
-  check(await nodeStyle() === position0, 'Reset puts the dragged box back at its public DOM position');
+  await page.getByTestId('run-status').filter({ hasText: 'Everything reset' }).waitFor();
+  check(await nodeStyle() === position0, 'header Reset puts the dragged box back at its public DOM position');
+  check(await graphTransform() === headerViewport0, `header Reset refits zoom/pan (${headerViewportZoomed} -> ${await graphTransform()}) without changing the node positions`);
+  check(await page.locator('.react-flow[data-e2e-mounted="kept"]').count() === 1, 'header Reset refits without remounting React Flow');
 
+  await tab('Run').click();
   await pick('rate-loop'); await page.getByRole('button', { name: 'Run', exact: true }).click(); await waitStatus(/Ran "Loop/);
   const clip = await page.evaluate(() => { const m = document.querySelector('.mark.m-stop').getBoundingClientRect(); const t = document.querySelector('.timeline').getBoundingClientRect(); return { m: m.left, t: t.left }; });
   check(clip.m >= clip.t - 0.5, `the first timeline label is not clipped on its left edge (label ${clip.m.toFixed(1)}, timeline ${clip.t.toFixed(1)})`);

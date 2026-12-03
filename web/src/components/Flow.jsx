@@ -50,7 +50,15 @@ function FlowCanvas({ path, counts = {}, theme, resetKey = 0, caption, visualMod
   const [selectedId, setSelectedId] = useState("revoke");
   const reactFlow = useReactFlow();
   const graph = useRef(null);
-  useEffect(() => { setMoved(START); }, [resetKey]);
+  const fitGraph = useCallback(async () => {
+    await reactFlow.fitView({ padding: 0.08 });
+    // A CSS-hidden canvas has no measurable dimensions. Fit it after it becomes visible.
+    if (!graph.current?.clientWidth) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (graph.current?.clientWidth) await reactFlow.fitView({ padding: 0.08 });
+    }
+  }, [reactFlow]);
+  useEffect(() => { setMoved(START); void fitGraph(); }, [resetKey, fitGraph]);
   const onNodesChange = useCallback((c) => setMoved((n) => applyNodeChanges(c, n)), []);
   const active = path && (path.nodes.length > 0 || path.bad);
 
@@ -68,12 +76,7 @@ function FlowCanvas({ path, counts = {}, theme, resetKey = 0, caption, visualMod
   const check = { revoke: "First: the gateway checks the kill flag before rate and cost caps.", rate: "Second: the next call is refused when it would exceed the rate cap.", cost: "Third: the gateway compares the next call's cost with the budget." }[selectedId];
   const resetView = async () => {
     setMoved(START);
-    await reactFlow.fitView({ padding: 0.08 });
-    // A CSS-hidden canvas has no measurable dimensions. Fit it after it becomes visible.
-    if (!graph.current?.clientWidth) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      if (graph.current?.clientWidth) await reactFlow.fitView({ padding: 0.08 });
-    }
+    await fitGraph();
   };
   // Refit when the measured canvas width changes. It stays mounted, so destination
   // navigation and node positions survive; the graph's initial fit still runs first.
