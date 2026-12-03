@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import * as api from "../lib/api.js";
 import App from "../App.jsx";
 import ReturnLink from "../return-link/ReturnLink.jsx";
@@ -48,8 +49,10 @@ describe("return link", () => {
     window.history.replaceState(null, "", "/?from=customer-agent&uc=UC18&vertical=banking");
     render(<App />);
     expect(screen.getByRole("note", NOTE).textContent).toContain("UC18");
-    expect(screen.getAllByRole("button", { name: /Back to Customer Agent LAB/ })).toHaveLength(2);
-    expect(document.querySelector("header.shell-bar .shell-right button.return-link--header")).not.toBeNull();
+    expect(document.querySelectorAll("header.shell-bar .top-menu__extra button.return-link--header")).toHaveLength(1);
+    expect(document.querySelectorAll("header.shell-bar .top-menu__row > button.app-return-sheet")).toHaveLength(1);
+    await userEvent.click(screen.getByTestId("menu-button"));
+    expect(document.querySelectorAll("header.shell-bar .sheet button.app-return-sheet")).toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId("scenario-select")).toHaveValue("rate-loop"));
   });
 

@@ -27,7 +27,9 @@ const MUTATIONS = [
   ['skip link to the kill switch points nowhere', 'App.jsx', 'href="#kill-h"', 'href="#nowhere"'],
   ['the kill heading cannot take focus', 'components/KillPanel.jsx', '<h2 id="kill-h" tabIndex={-1}>', '<h2 id="kill-h">'],
   ['diagram boxes are tab stops again', 'components/Flow.jsx', 'nodesFocusable={false} ', ''],
-  ['Reset does not remount the diagram', 'components/Flow.jsx', '<ReactFlow key={resetKey} ', '<ReactFlow '],
+  ['Reset view does not restore the public node positions', 'components/Flow.jsx', '    setMoved(START);\n    await fitGraph()', '    // The viewport still refits, but dragged boxes would remain moved.\n    await fitGraph()'],
+  // The application Reset viewport invariant requires a measurable canvas; scripts/e2e.mjs
+  // covers its zoom/pan, node positions and single-mount behavior in production Chromium.
   ['Simulate resets over an operator kill', 'App.jsx', '(snap?.operatorKills?.length ?? 0) > 0', 'false'],
   ['any 409 on Step is reported as a finished run', 'App.jsx', 'e.code === "run_finished"', 'e.status === 409'],
   ['the feed is an ordered list with role=log again', 'components/Feed.jsx', '<div className="feed" role="log" tabIndex={0}', '<div className="feed" role="log"'],
@@ -39,6 +41,10 @@ const run = () => spawnSync(path.join(root, 'node_modules/.bin/vitest'), ['run']
 let bad = 0;
 try {
   fs.cpSync(path.join(root, 'web'), web, { recursive: true, filter: (s) => !s.includes('node_modules') && !s.includes('/dist') });
+  // The web suite imports the talk track and the shared scenario definitions from the lab root.
+  fs.cpSync(path.join(root, 'docs'), path.join(copy, 'docs'), { recursive: true });
+  fs.cpSync(path.join(root, 'server'), path.join(copy, 'server'), { recursive: true, filter: (s) => !s.includes('node_modules') });
+  fs.copyFileSync(path.join(root, 'package.json'), path.join(copy, 'package.json'));
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(web, 'node_modules'));
   const base = run();
   console.log(`${base.status === 0 ? 'PASS' : 'FAIL'}  baseline vitest (unmutated) exits ${base.status}`);

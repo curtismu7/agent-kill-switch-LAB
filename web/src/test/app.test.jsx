@@ -1,4 +1,6 @@
 import React from "react";
+import fs from "node:fs";
+import path from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as api from "../lib/api.js";
@@ -21,7 +23,7 @@ function setup({ state = snapshot(), events = [] } = {}) {
   api.getAudit.mockResolvedValue({ entries: [], size: 0 });
   return { set(s, e = []) { current = s; evs = [...evs, ...e]; head = evs.length; } };
 }
-beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); });
+beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "#run"); });
 
 test("it shows the DEMO and UNVERIFIED badges, the four-step story and both agents", async () => {
   setup();
@@ -34,7 +36,133 @@ test("it shows the DEMO and UNVERIFIED badges, the four-step story and both agen
   expect(screen.getByText(/UNVERIFIED against product documentation/)).toBeInTheDocument();
 });
 
-test("Run asks the server to run the selected scenario and announces the result", async () => {
+test("the Diagram keeps its interactive safety evidence and node inspector, and Talk track keeps the complete presenter script", async () => {
+  setup();
+  render(<App />);
+  await waitFor(() => expect(screen.getByRole("navigation", { name: "Agent Kill Switch views" })).toBeInTheDocument());
+  await userEvent.click(screen.getByRole("tab", { name: "Diagram" }));
+  expect(screen.getByRole("tab", { name: "Diagram" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "React Flow diagram" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("group", { name: /Diagram: token service/ })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Selected node" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("Inspect another node"), "rate");
+  expect(document.querySelector('[data-node="rate"]')).toHaveClass("selected");
+  expect(document.querySelector('[data-node="revoke"]')).not.toHaveClass("selected");
+  expect(screen.getByRole("button", { name: "Text node inspector" })).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(screen.getByRole("button", { name: "Text node inspector" }));
+  expect(screen.getByRole("table", { name: "Node details" })).toBeInTheDocument();
+  expect(screen.getAllByText(/Gateway kill check/).length).toBeGreaterThan(0);
+  await userEvent.click(screen.getByRole("tab", { name: "Talk track" }));
+  expect(screen.getByRole("tab", { name: "Talk track" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByTestId("talk-track")).toHaveTextContent("One-sentence pitch");
+  expect(screen.getByTestId("talk-track")).toHaveTextContent("The kill takes effect on the next call");
+  expect(screen.queryByTestId("scenario-select")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("switch-agent-alpha")).not.toBeInTheDocument();
+});
+
+test("the compact-sheet navigation override stays inside the shared menu", () => {
+  const css = fs.readFileSync(path.resolve(process.cwd(), "src/app.css"), "utf8");
+  expect(css).toMatch(/\.shell-bar \.top-menu > \.sheet > \.shell-bar__nav \{ display: block; \}/);
+  expect(css).toMatch(/@container shell \(max-width: 899\.99px\) \{\n  \.shell-bar \.top-menu > \.top-menu__row > \.shell-bar__nav,/);
+});
+
+test("the final shell exposes all three workspaces, floating Help, diagram navigation and the complete run controls", async () => {
+  setup();
+  const { container } = render(<App />);
+  const modal = await screen.findByTestId("mode-modal");
+  await userEvent.click(within(modal).getByRole("button", { name: "Got it" }));
+  const tabs = await screen.findByRole("tablist", { name: "Agent Kill Switch views" });
+  expect(within(tabs).getAllByRole("tab").map((n) => n.textContent)).toEqual(["Run", "Diagram", "Talk track"]);
+  const desktopTabs = screen.getByRole("tablist", { name: "Agent Kill Switch views" });
+  const runTab = within(desktopTabs).getByRole("tab", { name: "Run" });
+  runTab.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(within(desktopTabs).getByRole("tab", { name: "Diagram" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(runTab).toHaveFocus();
+  expect(screen.getByRole("tab", { name: "Run" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tabpanel", { name: "Run" })).toHaveAttribute("id", "panel-run");
+  expect(screen.getByRole("tab", { name: "Run" })).toHaveAttribute("aria-controls", "panel-run");
+  expect(container.querySelector(".ak-topbar")).toBeInTheDocument();
+  expect(container.querySelector(".run-hero")).toBeInTheDocument();
+  expect(container.querySelector(".control-room-layout")).toBeInTheDocument();
+  expect(container.querySelector(".block-library-diagram")).toBeInTheDocument();
+  expect(container.querySelector(".talk-track-only")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Help" })).toHaveClass("dm-fab");
+  expect(screen.getByRole("button", { name: "React Flow diagram" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Text node inspector" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Step", exact: true })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Simulate" })).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: /Speed/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Reset" })).toBeEnabled();
+  expect(container.querySelectorAll(".dm-fab")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Present" })).toBeInTheDocument();
+});
+
+test("the compact navigation has one shared menu, reachable mode, Present, Reset and View controls", async () => {
+  setup();
+  const { container } = render(<App />);
+  const menu = await screen.findByTestId("menu-button");
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(menu);
+  expect(menu).toHaveAttribute("aria-expanded", "true");
+  const sheet = await screen.findByTestId("menu-sheet");
+  expect(within(sheet).getAllByRole("tab").map((n) => n.textContent)).toEqual(["Run", "Diagram", "Talk track"]);
+  const ids = [...container.querySelectorAll("[id]")].map((node) => node.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(within(sheet).getByRole("group", { name: "Mode" })).toHaveTextContent("MockReal");
+  expect(within(sheet).getByRole("button", { name: "Present" })).toBeEnabled();
+  expect(within(sheet).getByTestId("sheet-theme-dark")).toBeEnabled();
+  expect(within(sheet).getByRole("button", { name: "Reset", exact: true })).toBeEnabled();
+  expect(within(sheet).queryByRole("button", { name: "Help" })).not.toBeInTheDocument();
+  expect(within(sheet).getAllByRole("group", { name: "Mode", exact: true })).toHaveLength(1);
+  await userEvent.keyboard("{Escape}");
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  expect(menu).toHaveFocus();
+  expect(container.querySelector(".compact-top-menu .top-menu")).toBeInTheDocument();
+  expect(screen.getAllByTestId("help-fab")).toHaveLength(1);
+  expect(screen.getByRole("link", { name: "Skip to the kill switch" })).toHaveAttribute("href", "#kill-h");
+});
+
+test("a compact destination commits its own selection before dismissal", async () => {
+  setup();
+  render(<App />);
+  await userEvent.click(await screen.findByTestId("menu-button"));
+  const sheet = await screen.findByTestId("menu-sheet");
+  await userEvent.click(within(sheet).getByRole("tab", { name: "Diagram", exact: true }));
+  expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+  expect(document.querySelector('.top-menu__row .shell-bar__nav [href="#diagram"]')).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tabpanel", { name: "Diagram", exact: true })).toBeVisible();
+});
+
+test("outside pointer dismissal closes the compact menu and restores Menu focus", async () => {
+  setup();
+  render(<App />);
+  const menu = await screen.findByTestId("menu-button");
+  await userEvent.click(menu);
+  expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("heading", { name: "Run it" }));
+  expect(screen.queryByTestId("menu-sheet")).not.toBeInTheDocument();
+  await waitFor(() => expect(menu).toHaveFocus());
+});
+
+test("floating Help is the only Help trigger, stays non-modal and restores its trigger's focus", async () => {
+  setup();
+  render(<App />);
+  const trigger = await screen.findByTestId("help-fab");
+  await userEvent.click(trigger);
+  expect(screen.getByTestId("help-dialog")).not.toHaveAttribute("aria-modal");
+  expect(document.querySelector(".fd-backdrop")).toBeNull();
+  expect(document.querySelector('[data-testid="top-menu"] [aria-label="Help"]')).toBeNull();
+  await userEvent.click(within(screen.getByTestId("fd-titlebar")).getByRole("button", { name: "Close", exact: true }));
+  expect(screen.queryByTestId("help-dialog")).toBeNull();
+  expect(trigger).toHaveFocus();
+});
+
+test("the Run asks the server to run the selected scenario and announces the result", async () => {
   setup();
   api.runScenario.mockResolvedValue({ run: { total: 6, expectation: { ok: true } } });
   render(<App />);

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as api from "../lib/api.js";
 import App from "../App.jsx";
@@ -56,11 +56,32 @@ test("diagram boxes are not tab stops", async () => {
   for (const n of nodes) expect(n.getAttribute("tabindex")).not.toBe("0");
 });
 
-test("Reset remounts the diagram so a dragged layout goes back", () => {
-  const { container, rerender } = render(<Flow path={null} theme="light" resetKey={0} caption="c" />);
+test("Reset view keeps one mounted diagram, refits it and restores a dragged node's public position", async () => {
+  const { container } = render(<Flow path={null} theme="light" caption="c" />);
   const before = container.querySelector(".react-flow");
-  rerender(<Flow path={null} theme="light" resetKey={1} caption="c" />);
-  expect(container.querySelector(".react-flow")).not.toBe(before);
+  const viewport = container.querySelector(".react-flow__viewport");
+  const node = container.querySelector('.react-flow__node[data-id="audit"]');
+  // Supply the drag container's layout before mousedown; a zero rectangle causes jsdom-only edge auto-panning.
+  const bounds = { x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 460, width: 800, height: 460, toJSON() {} };
+  before.getBoundingClientRect = () => bounds;
+  node.getBoundingClientRect = () => bounds;
+  const positionBefore = node.style.transform;
+  // jsdom omits UIEvent.view and layout: supply what d3-drag measures without mocking React Flow.
+  const dragEvent = (type, coordinates) => {
+    const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...coordinates });
+    Object.defineProperty(event, "view", { value: node.ownerDocument.defaultView });
+    fireEvent(type === "mousedown" ? node : window, event);
+  };
+  dragEvent("mousedown", { buttons: 1, clientX: 500, clientY: 10 });
+  // nodeDragThreshold defaults to 1: the first move starts the drag, the next moves it.
+  dragEvent("mousemove", { buttons: 1, clientX: 530, clientY: 50 });
+  dragEvent("mousemove", { buttons: 1, clientX: 400, clientY: 100 });
+  dragEvent("mouseup", { buttons: 0, clientX: 400, clientY: 100 });
+  await waitFor(() => expect(container.querySelector('.react-flow__node[data-id="audit"]').style.transform).not.toBe(positionBefore));
+  await userEvent.click(screen.getByRole("button", { name: "Reset view" }));
+  expect(container.querySelector(".react-flow")).toBe(before);
+  await waitFor(() => expect(container.querySelector('.react-flow__node[data-id="audit"]').style.transform).toBe(positionBefore));
+  expect(viewport.style.transform).not.toBe("translate(0px,0px) scale(1)");
 });
 
 test("the activity feed is a labelled, keyboard-scrollable log containing a real list", async () => {

@@ -59,6 +59,8 @@ try {
   const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true });
   const active = () => page.evaluate(() => `${document.activeElement?.tagName}|${document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim().slice(0, 40)}`);
   const statusText = () => page.getByTestId('run-status').innerText();
+  const tab = (name) => page.locator('.top-menu__row').getByRole('tab', { name, exact: true });
+  const graphTransform = () => page.locator('.react-flow__viewport').evaluate((node) => node.style.transform);
   const progress = () => page.getByTestId('progress').innerText();
   const waitStatus = (re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector('[data-testid="run-status"]').textContent), re.source, { timeout: WAIT_MS });
   const pill = (agent) => page.locator(`[data-testid="switch-${agent}"] .pill`).innerText();
@@ -87,13 +89,28 @@ try {
   const csp = (await (await fetch(`${base}/`)).headers.get('content-security-policy')) || '';
   check(/script-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && !/unsafe-eval/.test(csp), 'the page is served with a same-origin CSP');
   check((await page.locator('.react-flow__node').count()) === 8, 'the diagram shows eight boxes');
+  await page.goto(`${base}/#diagram`);
+  check(await tab('Diagram').getAttribute('aria-selected') === 'true', 'the Diagram deep link selects its destination on load');
+  await page.getByLabel('Inspect another node').waitFor();
+  await tab('Run').click(); await page.getByTestId('gauges-agent-alpha').waitFor();
 
   // Keyboard only: skip link, then Tab to Run and press Enter on the default scenario.
+  await page.evaluate(() => { document.activeElement?.blur(); document.body.tabIndex = -1; document.body.focus(); document.body.removeAttribute('tabindex'); });
   await page.keyboard.press('Tab');
   check((await active()).includes('Skip to content'), 'first Tab stop is the skip link');
+  const runTab = page.getByTestId('top-menu').getByRole('tab', { name: 'Run', exact: true });
+  await runTab.focus();
+  await page.keyboard.press('ArrowRight');
+  check((await active()).endsWith('|Diagram'), 'ArrowRight moves from Run to the Diagram tab');
+  await page.keyboard.press('Enter');
+  check((await page.getByRole('tab', { name: 'Diagram', exact: true }).getAttribute('aria-selected')) === 'true', 'Enter activates the focused Diagram tab');
+  await page.keyboard.press('ArrowLeft');
+  check((await active()).endsWith('|Run'), 'ArrowLeft returns to the Run tab');
+  await page.keyboard.press('Enter');
   let reached = false;
-  for (let i = 0; i < 20 && !reached; i++) { await page.keyboard.press('Tab'); reached = (await active()).endsWith('|Run'); }
-  check(reached, 'Tab reaches the Run button');
+  for (let i = 0; i < 20 && !reached; i++) { await page.keyboard.press('Tab'); reached = await page.getByRole('button', { name: 'Run', exact: true }).evaluate((node) => node === document.activeElement); }
+  check(reached, 'Tab reaches the Run button, not the Run tab');
+  check(await page.getByRole('tabpanel', { name: 'Run', exact: true }).getAttribute('id') === 'panel-run', 'the Run tab controls its named panel');
   await page.keyboard.press('Enter');
   await waitStatus(/Ran "Normal agent"/);
   check(/Reached the expected end state/.test(await statusText()), `keyboard Run: "${await statusText()}"`);
@@ -183,6 +200,122 @@ try {
   await pick('rate-loop'); await page.getByRole('button', { name: 'Run', exact: true }).click(); await waitStatus(/Ran "Loop/);
   await shot('rate-loop-dark');
 
+  // Destination changes preserve the mounted graph, its selected node and a moved viewport.
+  await tab('Diagram').click();
+  check(await tab('Diagram').getAttribute('aria-selected') === 'true', 'Diagram is a selected destination');
+  check(await page.getByRole('button', { name: 'Run', exact: true }).isEnabled(), 'Diagram retains the complete run controls');
+  await page.getByRole('button', { name: 'Zoom In', exact: true }).click();
+  await page.getByLabel('Inspect another node').selectOption('audit');
+  check(await page.locator('[data-node="audit"]').evaluate((node) => node.classList.contains('selected')), 'the selected diagram box is visibly marked');
+  const viewportBefore = await graphTransform();
+  const evidenceBefore = await page.locator('.diagram-inspector').innerText();
+  const auditNode = page.locator('.react-flow__node').filter({ has: page.locator('[data-node="audit"]') });
+  const positionBefore = await auditNode.getAttribute('style');
+  const auditBox = await auditNode.boundingBox();
+  await page.mouse.move(auditBox.x + auditBox.width / 2, auditBox.y + auditBox.height / 2);
+  await page.mouse.down(); await page.mouse.move(auditBox.x + auditBox.width / 2 + 70, auditBox.y + auditBox.height / 2 + 20, { steps: 8 }); await page.mouse.up();
+  await page.waitForFunction((before) => [...document.querySelectorAll('.react-flow__node')].find((node) => node.querySelector('[data-node="audit"]'))?.getAttribute('style') !== before, positionBefore);
+  const positionMoved = await auditNode.getAttribute('style');
+  // Edge auto-pan during the pointer drag is legitimate graph state to preserve too.
+  const viewportAfterDrag = await graphTransform();
+  check(/translate\([^)]+\)/.test(positionMoved), 'a real pointer drag moves the Audit node in production');
+  check(!/scale\(1(?:\.0+)?\)/.test(viewportBefore), `the production zoom moved the graph viewport (${viewportBefore})`);
+  await tab('Talk track').click();
+  check(await page.getByTestId('talk-track').isVisible(), 'Talk track shows the full presenter script');
+  check(/The kill takes effect on the next call/.test(await page.getByTestId('talk-track').innerText()), 'Talk track retains the refusal explanation');
+  check((await page.getByTestId('scenario-select').count()) === 0 && (await page.getByTestId('switch-agent-alpha').count()) === 0, 'Talk track does not duplicate run or operator controls');
+  await shot('talk-track-dark');
+  await tab('Diagram').click();
+  await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform === before, viewportAfterDrag);
+  check(await graphTransform() === viewportAfterDrag, 'destination changes preserve the diagram viewport');
+  check(await page.getByLabel('Inspect another node').inputValue() === 'audit' && /Audit trail/.test(await page.locator('.diagram-inspector').innerText()), 'destination changes preserve node selection and inspector evidence');
+  check(await page.locator('.diagram-inspector').innerText() === evidenceBefore, 'destination changes preserve the latest step evidence');
+  await page.getByRole('button', { name: 'Text node inspector', exact: true }).click();
+  check(await page.getByRole('table', { name: 'Node details', exact: true }).isVisible(), 'the text node inspector is available');
+  await shot('diagram-text-dark');
+  await page.getByRole('button', { name: 'React Flow diagram', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset view', exact: true }).click();
+  const auditId = await auditNode.getAttribute('data-id');
+  await page.waitForFunction(({ before, id }) => document.querySelector(`.react-flow__node[data-id="${id}"]`)?.getAttribute('style') === before, { before: positionBefore, id: auditId });
+  check(await auditNode.getAttribute('style') === positionBefore, 'Reset view restores the dragged Audit node to its public DOM position');
+  await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform !== before, viewportAfterDrag);
+  check(await graphTransform() !== viewportAfterDrag, 'Reset view restores the diagram viewport');
+  await shot('diagram-dark');
+  await setTheme(page, 'light');
+  await shot('diagram-light');
+
+  const help = page.getByTestId('help-fab');
+  await help.focus(); await page.keyboard.press('Enter');
+  await page.getByTestId('help-dialog').waitFor();
+  check(/ mock|mock |simulat/i.test(await page.getByTestId('help-dialog').innerText()), 'Help explains what is simulated');
+  await shot('help-light');
+  await page.keyboard.press('Escape');
+  check((await page.getByTestId('help-dialog').count()) === 0, 'Escape closes Help');
+  check(await help.evaluate((node) => node === document.activeElement), 'Help closes with focus restored to its floating trigger');
+  const version = page.getByTestId('version');
+  if (await version.count()) {
+    await version.click();
+    check((await page.getByRole('dialog').count()) > 0, 'the version control opens About');
+    await page.keyboard.press('Escape');
+    check((await page.getByRole('dialog').count()) === 0, 'Escape closes About');
+  }
+  await page.getByTestId('presenter').click();
+  check(await page.getByTestId('presenter').getAttribute('aria-pressed') === 'true' && (await page.locator('.story').count()) === 0, 'Present switches on without an orphaned story');
+  await page.keyboard.press('p');
+  check(await page.getByTestId('presenter').getAttribute('aria-pressed') === 'false', 'P exits Present');
+  await tab('Run').click();
+  await shot('empty-run-light');
+
+  // Eight desktop/compact viewport/theme cells, plus phone coverage below, inspected from full-page production captures.
+  for (const theme of ['light', 'dark']) {
+    await setTheme(page, theme);
+    for (const width of [1600, 1280, 900, 768]) {
+      await page.setViewportSize({ width, height: 950 }); await sleep(100);
+      const dims = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, header: document.querySelector('.shell-bar').getBoundingClientRect().height }));
+      check(dims.sw <= dims.iw, `${width}px ${theme}: no horizontal overflow (${dims.sw}/${dims.iw})`);
+      if (width === 1600) check(dims.header <= 64, `1600px ${theme}: header is one row at most 64px (${dims.header.toFixed(1)})`);
+      await shot(`run-${width}-${theme}`);
+    }
+  }
+  await setTheme(page, 'dark');
+  await page.setViewportSize({ width: 900, height: 950 });
+  await page.getByTestId('menu-button').click();
+  check(await page.getByTestId('menu-button').getAttribute('aria-expanded') === 'true', 'compact Menu announces its expanded state');
+  const compactSheet = page.getByTestId('menu-sheet');
+  check((await compactSheet.getByRole('tab').allTextContents()).join(',') === 'Run,Diagram,Talk track', 'compact Menu carries all three destinations');
+  check(await compactSheet.getByRole('group', { name: 'Mode', exact: true }).isVisible(), 'compact Menu preserves Mock/Real visibility');
+  check((await compactSheet.getByRole('group', { name: 'Mode', exact: true }).innerText()).includes('Real'), 'compact Menu names the unavailable Real choice');
+  await shot('compact-menu-dark');
+  await page.keyboard.press('Escape');
+  check((await page.getByTestId('menu-sheet').count()) === 0, 'Escape closes the compact Menu');
+  check(await page.getByTestId('menu-button').evaluate((node) => node === document.activeElement), 'compact Menu returns focus after Escape');
+  await page.getByTestId('menu-button').click();
+  await compactSheet.getByRole('tab', { name: 'Talk track', exact: true }).click();
+  await page.getByTestId('talk-track').waitFor();
+  check((await page.getByTestId('menu-sheet').count()) === 0, 'choosing a compact destination closes its sheet');
+  check(await page.getByTestId('menu-button').evaluate((node) => node === document.activeElement), 'compact destination returns focus to Menu');
+  await shot('talk-track-900-dark');
+  await page.getByTestId('menu-button').click();
+  await page.locator('#main').click({ position: { x: 10, y: 420 } });
+  await page.getByTestId('menu-sheet').waitFor({ state: 'detached' });
+  check(true, 'an outside pointer action closes the compact Menu');
+  await page.waitForFunction(() => document.querySelector('[data-testid="menu-button"]') === document.activeElement);
+  check(true, 'outside closure restores focus to Menu');
+  await page.getByTestId('menu-button').click();
+
+  // Exercise the maximum-length operator value through a real kill request.
+  await page.getByTestId('menu-sheet').getByRole('tab', { name: 'Run', exact: true }).click();
+  const longOperator = 'x'.repeat(40);
+  await page.getByLabel('Operator name').fill(longOperator);
+  check((await page.getByLabel('Operator name').inputValue()).length === 40, 'the long operator fixture fills the supported 40-character boundary');
+  await reset();
+  await page.getByRole('button', { name: 'Kill agent-alpha', exact: true }).click();
+  await page.waitForFunction((name) => document.querySelector('[data-testid="stop-alert"]').textContent.includes(name), longOperator);
+  check(/Killed/.test(await pill('agent-alpha')), 'the long operator name reaches the real kill path');
+  await reset();
+  await page.getByLabel('Operator name').fill('on-call-operator');
+  await shot('long-operator-900-dark');
+
   // Mobile width: no horizontal scroll.
   await page.setViewportSize({ width: 390, height: 844 });
   await sleep(300);
@@ -195,6 +328,35 @@ try {
   const sw390l = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   check(sw390l.sw <= sw390l.iw, `no horizontal scroll at 390px, light (scrollWidth ${sw390l.sw})`);
   await shot('mobile-390-light');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByTestId('menu-button').click();
+  check(await page.getByTestId('menu-button').getAttribute('aria-expanded') === 'true', 'phone Menu opens');
+  await shot('compact-menu-375-light');
+  await page.getByTestId('menu-sheet').getByRole('tab', { name: 'Diagram', exact: true }).click();
+  // The row copy is intentionally display:none here; read its public keyed state, not a visible-role query.
+  check(await page.locator('.top-menu__row .shell-bar__nav [role="tab"][href="#diagram"]').getAttribute('aria-selected') === 'true', 'phone Menu can reach Diagram');
+  check(await page.locator('#panel-diagram').isVisible(), 'the phone Diagram panel is visible after closing its Menu');
+  check((await page.getByTestId('menu-sheet').count()) === 0, 'phone destination dismisses its Menu');
+  const domIds = await page.locator('[id]').evaluateAll((nodes) => nodes.map((node) => node.id));
+  check(new Set(domIds).size === domIds.length, 'responsive navigation copies have unique DOM ids');
+  check(await page.locator('.shell-bar').evaluate((node) => node.getBoundingClientRect().height <= 64), 'phone header is one row at most 64px');
+  const graphFit = await page.evaluate(() => {
+    const graph = document.querySelector('.flow-wrap').getBoundingClientRect();
+    return [...document.querySelectorAll('.react-flow__node')].every((node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= graph.left && box.right <= graph.right && box.top >= graph.top && box.bottom <= graph.bottom;
+    });
+  });
+  check(graphFit, 'every diagram node fits the phone canvas after a narrow-screen resize');
+  await shot('diagram-375-light');
+  await setTheme(page, 'dark');
+  await shot('diagram-375-dark');
+  await page.getByTestId('menu-button').click();
+  await page.getByTestId('menu-sheet').getByRole('tab', { name: 'Talk track', exact: true }).click();
+  await shot('talk-track-375-dark');
+  await page.getByTestId('menu-button').click();
+  await page.getByTestId('menu-sheet').getByRole('tab', { name: 'Run', exact: true }).click();
+  await page.getByTestId('run-status').waitFor();
 
   check(external.length === 0, `no request left ${base} (${external.length}${external.length ? `: ${external.slice(0, 3).join(', ')}` : ''})`);
   check(errors.length === 0, `no console errors or warnings (${errors.length}${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''})`);
@@ -211,18 +373,33 @@ try {
   check(atKill, `from the skip link, Kill agent-alpha is ${presses} Tab presses away (was 28)`);
   check((await page.locator('.react-flow__node[tabindex="0"]').count()) === 0, 'diagram boxes are not tab stops');
 
-  const nodeX = () => page.locator('.react-flow__node[data-id="audit"]').evaluate((n) => n.getBoundingClientRect().x);
-  await page.locator('.react-flow__node[data-id="audit"]').scrollIntoViewIfNeeded();
-  const x0 = await nodeX();
-  await page.locator('.react-flow__node[data-id="audit"]').scrollIntoViewIfNeeded();
-  const bb = await page.locator('.react-flow__node[data-id="audit"]').boundingBox();
+  // Header Reset restores viewport geometry too. jsdom cannot reliably exercise this;
+  // use real visible canvas controls and assert the original viewport and public positions.
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.getByRole('tab', { name: 'Diagram', exact: true }).click();
+  const audit = page.locator('.react-flow__node[data-id="audit"]');
+  const nodeStyle = () => audit.getAttribute('style');
+  await audit.scrollIntoViewIfNeeded();
+  const position0 = await nodeStyle();
+  const headerViewport0 = await graphTransform();
+  await page.locator('.react-flow').evaluate((node) => { node.dataset.e2eMounted = 'kept'; });
+  await page.getByRole('button', { name: 'Zoom In', exact: true }).click();
+  await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform !== before, headerViewport0, { timeout: WAIT_MS });
+  const headerViewportZoomed = await graphTransform();
+  const bb = await audit.boundingBox();
   await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
   await page.mouse.move(bb.x + bb.width / 2 + 60, bb.y + bb.height / 2, { steps: 6 }); await page.mouse.up();
-  const x1 = await nodeX();
-  check(Math.abs(x1 - x0) > 20, `dragging the audit box moves it (${Math.round(x1 - x0)} px)`);
-  await reset(); await sleep(600);
-  check(Math.abs((await nodeX()) - x0) < 2, 'Reset puts the dragged box back where it started');
+  await page.waitForFunction((before) => document.querySelector('.react-flow__node[data-id="audit"]')?.getAttribute('style') !== before, position0);
+  check(/\d/.test(position0) && await nodeStyle() !== position0, 'dragging the audit box moves its public node position');
+  await page.waitForFunction((before) => document.querySelector('.react-flow__viewport')?.style.transform !== before, headerViewport0, { timeout: WAIT_MS });
+  check(await graphTransform() !== headerViewport0, 'the visible diagram Zoom In changes its viewport before header Reset');
+  await reset();
+  await page.getByTestId('run-status').filter({ hasText: 'Everything reset' }).waitFor();
+  check(await nodeStyle() === position0, 'header Reset puts the dragged box back at its public DOM position');
+  check(await graphTransform() === headerViewport0, `header Reset refits zoom/pan (${headerViewportZoomed} -> ${await graphTransform()}) without changing the node positions`);
+  check(await page.locator('.react-flow[data-e2e-mounted="kept"]').count() === 1, 'header Reset refits without remounting React Flow');
 
+  await tab('Run').click();
   await pick('rate-loop'); await page.getByRole('button', { name: 'Run', exact: true }).click(); await waitStatus(/Ran "Loop/);
   const clip = await page.evaluate(() => { const m = document.querySelector('.mark.m-stop').getBoundingClientRect(); const t = document.querySelector('.timeline').getBoundingClientRect(); return { m: m.left, t: t.left }; });
   check(clip.m >= clip.t - 0.5, `the first timeline label is not clipped on its left edge (label ${clip.m.toFixed(1)}, timeline ${clip.t.toFixed(1)})`);

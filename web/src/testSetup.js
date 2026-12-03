@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 class RO { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = globalThis.ResizeObserver || RO;
 globalThis.DOMMatrixReadOnly = globalThis.DOMMatrixReadOnly || class { constructor() { this.m22 = 1; } };
+globalThis.matchMedia = globalThis.matchMedia || ((query) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } }));
 Object.defineProperties(HTMLElement.prototype, {
   offsetWidth: { configurable: true, get() { return 200; } },
   offsetHeight: { configurable: true, get() { return 80; } },
