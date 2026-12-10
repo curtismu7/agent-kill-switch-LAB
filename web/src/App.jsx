@@ -17,6 +17,8 @@ import Tokens from "./components/Tokens.jsx";
 import TopMenu from "./top-menu/TopMenu";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ProductChain from "./components/ProductChain.jsx";
+import KillScopes from "./components/KillScopes.jsx";
 import ReturnLink from "./return-link/ReturnLink.jsx";
 import { readReturnContext } from "./return-link/returnTargets.js";
 import { scenarioFor } from "./handoffMap.js";
@@ -184,7 +186,7 @@ export default function App() {
     first.current = true;
     setVerify(null); setOverride(null); setIntervened(false); setResetKey((k) => k + 1);
     await refresh();
-    setStatus("Everything reset. The audit trail records the reset.");
+    setStatus("Local synthetic state and run evidence reset. No real client, key, grant or token state was restored.");
   });
 
   const onKill = (target) => guard(async () => {
@@ -256,6 +258,9 @@ export default function App() {
         <div className="sr-only" role="alert" data-testid="stop-alert">{alertText}</div>
 
         <Story stage={stage} scenario={scenario} />
+
+        <KillScopes real={info?.source === "real"} />
+        <ProductChain source={info?.source === "real" ? "real" : "mock"} operator={operator} busy={busy} onKill={refresh} />
 
         {showTalk && <TalkTrack />}
 

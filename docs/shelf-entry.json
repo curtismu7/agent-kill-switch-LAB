@@ -5,7 +5,7 @@
       "name": "Agent Kill Switch",
       "catalogId": "D14",
       "kind": "Demo",
-      "description": "How an organization stops a runaway AI agent: rate and cost caps that trip automatically, an operator kill switch that revokes access, and the next call failing. Fully mocked; nothing real is touched.",
+      "description": "See the exact Ping features that stop access: Privilege Agent Access Key revocation, scoped person-agent grants, PingOne Authorize DENY and PingFederate OAuth client disable. Mock plus owner-configured Real.",
       "url": "http://localhost:6550",
       "healthPath": "/api/health",
       "composeFile": "agent-kill-switch-LAB/docker-compose.yml",

@@ -11,6 +11,8 @@ import { createRuntime } from '../src/runtime.js';
 import { PORT_MAX, PORT_MIN, SERVER_PORT, assertBindAllowed, bindHost, isLoopbackHost, portInRange, serverPort } from '../src/safety.js';
 import { A, T0, freePort, request } from './helpers.js';
 import { guardNetwork } from './netguard.js';
+import { installNetguard, isActive } from '../src/netguard.js';
+import { createScopeKills } from '../src/scopes.js';
 
 const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 
@@ -66,14 +68,29 @@ test('the guard itself works: a non-loopback fetch, socket and DNS lookup are bl
   assert.ok(guard.attempts.length >= 2);
 });
 
-test('source scan: no child process, eval, fetch, outbound request or non-HTTP network module; only KILL_SWITCH_* settings are read', () => {
+test('an unauthorized global-scope host is refused before outbound transport', async () => {
+  const guard=installNetguard(); const before=guard.attempts.length; try {
+    await assert.rejects(createScopeKills({values:{}}).kill('client','DISABLE ALL USERS'),/not_configured|Configure/);
+    assert.equal(isActive(),true); assert.equal(guard.attempts.length,before);
+  } finally { guard.restore(); }
+});
+
+test('configured global action cannot bypass DNS blocking for an unpermitted non-loopback host', async () => {
+  const guard=guardNetwork();
+  const c=createScopeKills({values:{KS_PF_ADMIN_URL:'https://admin.example',KS_PF_TOKEN_URL:'https://pf.example/token',KS_PF_CLIENT_ID:'agent',KS_PF_ADMIN_CLIENT_ID:'admin',KS_PF_ADMIN_CLIENT_SECRET:'secret'},fetchImpl:fetch});
+  try { await assert.rejects(c.kill('client','DISABLE ALL USERS'),/network blocked/); assert.equal(guard.attempts.length,1); }
+  finally { guard.restore(); }
+});
+
+test('source scan: only the Real adapter and its netguard use the network', () => {
   for (const f of fs.readdirSync(srcDir).filter((x) => x.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(srcDir, f), 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
     assert.doesNotMatch(code, /child_process|(?<![.\w])exec(Sync)?\(|\bspawn\(|\beval\(|new Function\(/, `${f}: no process or code execution`);
-    assert.doesNotMatch(code, /\bfetch\(/, `${f}: no fetch`);
-    assert.doesNotMatch(code, /from 'node:(dns|tls|https|net|dgram|http)'/, `${f}: no network modules`);
-    assert.doesNotMatch(code, /\.request\(|XMLHttpRequest|axios/, `${f}: no outbound requests`);
-    assert.doesNotMatch(code, /process\.env\.(?!KILL_SWITCH_)/, `${f}: only KILL_SWITCH_* settings are read`);
+    if (!['realChain.js', 'realController.js', 'scopes.js', 'netguard.js'].includes(f)) {
+      assert.doesNotMatch(code, /\bfetch\(/, `${f}: no direct fetch outside the Real adapter`);
+      assert.doesNotMatch(code, /from 'node:(dns|tls|https|net|dgram|http)'/, `${f}: no network modules`);
+      assert.doesNotMatch(code, /\.request\(|XMLHttpRequest|axios/, `${f}: no outbound requests`);
+    }
   }
 });
 

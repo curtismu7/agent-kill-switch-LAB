@@ -5,7 +5,9 @@ A demo of how an organization stops a runaway AI agent: per-agent **rate caps** 
 Tier: Demo
 Repo: https://github.com/curtismu7/agent-kill-switch-LAB
 
-Everything is a mock. A scripted agent calls mock tools through a mock gateway, with a stub token service. There is no tenant, no real model and no network beyond `127.0.0.1`.
+The original scenarios are fully mocked and deterministic. The separate product-feature section supports owner-configured Real calls to PingFederate, PingOne Authorize and PingOne Privilege. Mock makes no outbound connections. Real requires this lab's `.env`, is guarded to configured hosts and is never exercised by ordinary tests.
+
+**Which Ping feature does the stop?** [docs/REAL-PRODUCT-FEATURES.md](docs/REAL-PRODUCT-FEATURES.md) distinguishes an Authorize policy DENY, a scoped Privilege person-agent grant removal, an Agent Access Key revocation and a PingFederate OAuth/OIDC client disable, and separately references AI Guard content inspection and Agent Access Key LLM Rules. It clearly states each blast radius and what is still simulated/unverified.
 
 ## Status
 
@@ -135,15 +137,14 @@ A revoke blocks the next call and in-flight calls finish, as everywhere else in 
 
 ## Mock and Real
 
-Every page header has a **Mock** / **Real** toggle (the pressed button is the current mode). This demo is **Mock only by
-design**: a scripted agent, a stub token service and a mock gateway, with no real server for Real to use. `realAvailable` is
-always `false`, the **Real** button is disabled, and its tooltip says why. Mock makes no outbound request.
+The **Mock / Real** toggle chooses the product-feature lane. Without the lab's complete `.env`, Real is disabled with 409. With it, only explicitly configured HTTPS hosts may be reached through short netguard permits. The hosted Mock build refuses live settings.
 
-* `GET /api/info` returns `{ source, realAvailable, realReason }`. `source` is `mock` here.
-* `POST /api/mode` takes exactly `{ "source": "mock" | "real" }`: anything else is `400`; `real` is `409` (nothing real to call). The mode lives in memory, so a switch needs no restart.
-  After a successful switch the page loads its data again.
-* No setting makes Real work. The tests use a test-only `createApp({ realAvailable: true })` seam (never read from the environment)
-  to prove the switch goes both ways.
+* `GET /api/info` returns `{source, realAvailable, realReason}`; `POST /api/mode` takes exactly `{source:'mock'|'real'}` and shares its selection with the product adapter.
+* `POST /api/product-chain/run` and `GET /api/product-chain` support deterministic Mock evidence or bounded actual upstream observations. The [feature guide](docs/REAL-PRODUCT-FEATURES.md) says what each call measures.
+* Scoped Real kills require their own settings and exact confirmation. Automatic un-revoke is unavailable; Reset clears local state only. Synthetic cap and stale-token scenarios remain explicitly Mock, never offered as real.
+* One real shared Agent Access Key affects everyone using it; a person-agent Privilege grant targets only its intended relationship; a PingFederate client switch targets all its users. Show details names the exact feature for each. `POST /api/kill-scopes/client` disables the configured client after a full read-back; `/delegation` deletes only a user-scoped grant; `/agent` revokes the shared key and attempts another MCP request. `REVOKE AGENT KEY` is required on every Real key-revocation path.
+
+Settings are in `.env.example`; no Ping object is provisioned. The test-only `createApp({realAvailable:true})` seam uses `.invalid` synthetic defaults only. Production uses the lab's validated settings.
 
 JSON bodies only (2 KB), same-origin only (cross-origin `Origin` / `Sec-Fetch-Site: cross-site` get 403, and a cross-site or same-site browser read of any `/api` route except `/api/health` is refused too, because a read can apply a due auto-reset; a browser that sends no `Sec-Fetch-Site` is not covered), loopback `Host` only (421), no credential headers (400). Architecture: [docs/architecture.md](docs/architecture.md). Safety rules and the test behind each: [docs/safety.md](docs/safety.md).
 

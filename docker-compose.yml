@@ -13,6 +13,27 @@ services:
       KILL_SWITCH_PORT: "6550"
       KILL_SWITCH_BIND: 0.0.0.0
       LAB_ALLOWED_HOSTS: ${LAB_ALLOWED_HOSTS:-agent-kill-switch.local.ping-devops.com}
+      # Owner-only Real credentials; blank keeps the whole demo in deterministic Mock.
+      MODE: ${MODE:-local}
+      KS_PF_TOKEN_URL: ${KS_PF_TOKEN_URL:-}
+      KS_PF_CLIENT_ID: ${KS_PF_CLIENT_ID:-}
+      KS_PF_CLIENT_SECRET: ${KS_PF_CLIENT_SECRET:-}
+      KS_PF_SCOPE: ${KS_PF_SCOPE:-mcp}
+      KS_P1_TOKEN_URL: ${KS_P1_TOKEN_URL:-}
+      KS_P1_CLIENT_ID: ${KS_P1_CLIENT_ID:-}
+      KS_P1_CLIENT_SECRET: ${KS_P1_CLIENT_SECRET:-}
+      KS_P1_DECISION_URL: ${KS_P1_DECISION_URL:-}
+      KS_PRIV_CONSOLE_URL: ${KS_PRIV_CONSOLE_URL:-}
+      KS_PRIV_TENANT: ${KS_PRIV_TENANT:-}
+      KS_PRIV_API_KEY: ${KS_PRIV_API_KEY:-}
+      KS_PRIV_API_SECRET: ${KS_PRIV_API_SECRET:-}
+      KS_PRIV_KEY_NAME: ${KS_PRIV_KEY_NAME:-}
+      KS_PRIV_AGENT_KEY: ${KS_PRIV_AGENT_KEY:-}
+      KS_PRIV_MCP_URL: ${KS_PRIV_MCP_URL:-}
+      KS_PF_ADMIN_URL: ${KS_PF_ADMIN_URL:-}
+      KS_PF_ADMIN_CLIENT_ID: ${KS_PF_ADMIN_CLIENT_ID:-}
+      KS_PF_ADMIN_CLIENT_SECRET: ${KS_PF_ADMIN_CLIENT_SECRET:-}
+      KS_PRIV_USER_GRANT: ${KS_PRIV_USER_GRANT:-}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
