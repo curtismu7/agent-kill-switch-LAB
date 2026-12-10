@@ -5,7 +5,6 @@ import { redactText } from './redaction.js';
 
 const MAX_RECORDS = 100;
 const clean = (v, len = 250) => redactText(String(v ?? '')).slice(0, len);
-const scalar = (v, len) => ['string', 'number', 'boolean'].includes(typeof v) || v === null ? (typeof v === 'string' ? clean(v, len) : v) : undefined;
 async function responseOf(res) {
   const text = await res.text();
   let data = null; try { data = JSON.parse(text); } catch { /* opaque upstream response */ }
@@ -16,17 +15,19 @@ export function createRealChain({ values, fetchImpl = fetch, guard = () => () =>
   let tail = Promise.resolve();
   let revoked = false;
 
-  const tokenSecrets = new Set();
-  const scrubSecrets = () => [...tokenSecrets, values.KS_PF_CLIENT_SECRET, values.KS_P1_CLIENT_SECRET, values.KS_PRIV_API_KEY, values.KS_PRIV_API_SECRET, values.KS_PRIV_AGENT_KEY].filter(Boolean);
+  const tokenSecrets = new Set([values.KS_PF_CLIENT_SECRET, values.KS_P1_CLIENT_SECRET, values.KS_PRIV_API_KEY, values.KS_PRIV_API_SECRET, values.KS_PRIV_AGENT_KEY].filter(Boolean));
+  const scrubSecrets = () => [...tokenSecrets, values.KS_PRIV_ADMIN_CLIENT_SECRET].filter(Boolean);
+  const scrub = (v) => scrubSecrets().reduce((s, secret) => s.replaceAll(secret, '[redacted]'), String(v ?? ''));
+  const cleanScalar = (v, len = 250) => ['string', 'number', 'boolean'].includes(typeof v) || v === null ? (typeof v === 'string' ? clean(scrub(v), len) : v) : undefined;
   async function call(kind, url, init = {}) {
     const release = guard(new URL(url).hostname);
     try {
       const result = await responseOf(await fetchImpl(url, { ...init, signal: AbortSignal.timeout(15000), redirect: 'error', headers: { Accept: 'application/json', traceparent: `00-${randomUUID().replaceAll('-', '')}-${randomUUID().replaceAll('-', '').slice(0, 16)}-01`, ...(init.headers || {}) } }));
-      const record = { kind, request: { method: init.method || 'GET', url: clean(new URL(url).origin + new URL(url).pathname) }, status: result.status };
+      const record = { kind, request: { method: init.method || 'GET', url: clean(scrub(new URL(url).origin + new URL(url).pathname)) }, status: result.status };
       records.push(record); if (records.length > MAX_RECORDS) records.shift();
       return result;
     } catch (error) {
-      records.push({ kind, request: { method: init.method || 'GET', url: clean(new URL(url).origin + new URL(url).pathname) }, error: /^Timeout|abort/i.test(error.name) ? 'upstream_timeout' : 'upstream_unreachable' });
+      records.push({ kind, request: { method: init.method || 'GET', url: clean(new URL(url).origin + new URL(url).pathname) }, error: /^Timeout|abort/i.test(error?.name || '') ? 'upstream_timeout' : 'upstream_unreachable' });
       if (records.length > MAX_RECORDS) records.shift();
       throw Object.assign(new Error(`${kind} was unreachable or timed out; its upstream outcome is unknown.`), { code: 'upstream_error' });
     } finally { release(); }
@@ -41,7 +42,7 @@ export function createRealChain({ values, fetchImpl = fetch, guard = () => () =>
   async function authorize(accessToken) {
     const res = await call('authorize.decision', values.KS_P1_DECISION_URL, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ parameters: { DecisionContext: 'McpToolCall', AgentId: 'agent-alpha', Operation: 'tools/list' } }) });
     const effect = String(res.data?.decision || res.data?.result?.decision || '').toUpperCase();
-    records.push({ kind: 'authorize.evidence', decisionId: scalar(res.data?.correlationId || res.data?.id), decision: effect, statements: Array.isArray(res.data?.statements) ? res.data.statements.slice(0, 10).map((s) => ({ code: scalar(s?.code), payload: scalar(s?.payload, 1000) })) : [] });
+    records.push({ kind: 'authorize.evidence', decisionId: cleanScalar(res.data?.correlationId || res.data?.id), decision: String(effect), statements: Array.isArray(res.data?.statements) ? res.data.statements.slice(0, 10).map((s) => ({ code: cleanScalar(s?.code), payload: cleanScalar(s?.payload, 1000) })) : [] });
     if (!res.ok || effect !== 'PERMIT') throw Object.assign(new Error(`PingOne Authorize returned ${effect || `HTTP ${res.status}`}; the Privilege tool call was not made.`), { code: 'authorize_denied', decision: effect || 'UNREADABLE' });
   }
   async function mcp(key, kind = 'privilege.mcp') {
@@ -53,7 +54,7 @@ export function createRealChain({ values, fetchImpl = fetch, guard = () => () =>
   function serialize(operation) {
     const next = tail.then(operation, operation); tail = next.catch(() => {}); return next;
   }
-  function failure(error, extra = {}) { return { ok: false, status: error.status || (error.code === 'authorize_denied' ? 403 : error.code === 'token_failed' || error.code === 'upstream_error' ? 502 : 400), error: error.code || 'real_operation_failed', message: clean(error.message), ...extra }; }
+  function failure(error, extra = {}) { return { ok: false, status: error.status || (error.code === 'authorize_denied' ? 403 : error.code === 'token_failed' || error.code === 'upstream_error' ? 502 : 400), error: error.code || 'real_operation_failed', message: clean(scrub(error.message)), ...extra }; }
   return {
     info: () => ({ revoked, records: structuredClone(records) }),
     redact: (text) => scrubSecrets().reduce((s, secret) => s.replaceAll(secret, '[redacted]'), clean(text)),
@@ -77,7 +78,7 @@ export function createRealChain({ values, fetchImpl = fetch, guard = () => () =>
         if (confirmed.data?.Spec?.Revoked !== true) return failure(Object.assign(new Error('Revocation was not confirmed by a read-back; the key state is unknown.'), { code: 'revoke_unconfirmed', status: 502 }));
         revoked = true;
         const next = await mcp(values.KS_PRIV_AGENT_KEY, 'privilege.next-call');
-        return { ok: true, source: 'real', operator: clean(operator, 40), revoked: true, revocationReadBack: true, nextCallAttempted: true, nextCallRefused: next.ok ? false : [401, 403].includes(next.status) ? true : null, nextCallStatus: next.status, summary: next.ok ? 'The key read-back is revoked, but the next MCP request was accepted. Access is NOT shown as stopped.' : [401, 403].includes(next.status) ? `The key read-back is revoked; the next attempted MCP request returned authentication/authorization refusal ${next.status}.` : `The key read-back is revoked; the next request returned ${next.status}, which is inconclusive—not proof of a credential refusal.`, records: structuredClone(records) };
+        return { ok: true, source: 'real', operator: clean(scrub(operator), 40), revoked: true, revocationReadBack: true, nextCallAttempted: true, nextCallRefused: next.ok ? false : [401, 403].includes(next.status) ? true : null, nextCallStatus: next.status, summary: next.ok ? 'The key read-back is revoked, but the next MCP request was accepted. Access is NOT shown as stopped.' : [401, 403].includes(next.status) ? `The key read-back is revoked; the next attempted MCP request returned authentication/authorization refusal ${next.status}.` : `The key read-back is revoked; the next request returned ${next.status}, which is inconclusive—not proof of a credential refusal.`, records: structuredClone(records) };
       } catch (e) { return failure(e, { revoked, records: structuredClone(records) }); }
     }),
     evidence: () => ({ source: 'real', revoked, records: structuredClone(records), digest: createHash('sha256').update(JSON.stringify(records)).digest('hex').slice(0, 16) }),

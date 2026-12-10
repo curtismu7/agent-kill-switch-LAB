@@ -54,6 +54,7 @@ test('with Real configured (test seam): Real is the default, the switch goes bot
   assert.equal(first.source, 'real');
   assert.equal(first.realAvailable, true);
   assert.equal(first.realReason, null);
+  await mode({ source: 'mock' });
   assert.equal((await call('POST', '/api/scenarios/normal/run', {})).status, 200);
   const before = (await call('GET', '/api/state')).json;
   const toMock = await mode({ source: 'mock' });

@@ -14,6 +14,7 @@ const ENV = { ...URLS, KS_PF_CLIENT_ID: 'pf-id', KS_PF_CLIENT_SECRET: 'pf-secret
 const res = (status, data) => new Response(data === undefined ? '' : JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 function fake({ decision = 'PERMIT', revoked = false, nextStatus = 401, preserve = true, adminUrl = 'https://pf.example' } = {}) {
   const requests = [];
+
   const fetch = async (url, init) => {
     requests.push({ url, init });
     if (String(url).includes('/token')) return res(200, { access_token: `secret-token-${requests.length}` });
@@ -49,6 +50,15 @@ test('Real observes the product chain and never exposes issued tokens or credent
   const shown = JSON.stringify(r);
   for (const secret of ['secret-token', 'pf-secret', 'p1-secret', 'api-secret', 'agent-key']) assert.equal(shown.includes(secret), false);
   assert.equal(f.requests.length, 4); assert.match(f.requests[3].url, /lab-banking-full/);
+});
+
+test('Authorize statement payload can never echo the issued opaque token', async () => {
+  const opaque = 'opaque-issued-token-ddd6d3a3489b4a0f';
+  const fetchImpl = async (url) => String(url).includes('/token') ? res(200, { access_token: opaque }) : String(url).includes('/decision') ? res(200, { decision: 'PERMIT', statements: [{ code: 'statement', payload: opaque }] }) : res(200, { jsonrpc: '2.0', id: 1, result: { tools: [] } });
+  const out = await createRealChain({ values: ENV, fetchImpl }).run();
+  assert.equal(out.ok, true);
+  assert.equal(JSON.stringify(out).includes(opaque), false);
+  assert.equal(out.records.find((record) => record.kind === 'authorize.evidence').statements[0].payload, '[redacted]');
 });
 
 test('Authorize DENY fails closed with no Privilege call', async () => {
@@ -153,6 +163,13 @@ test('Real Run is serialized against both independently scoped mutations', async
   assert.ok(seen.indexOf(ENV.KS_PRIV_MCP_URL) < seen.findIndex((u)=>u.includes('/oauth/clients')), 'client admin read comes after real run');
   const run2 = c.run(); const user = c.killScope('delegation','REVOKE THIS USER'); await run2; await user;
   assert.ok(seen.lastIndexOf(ENV.KS_PRIV_MCP_URL) < seen.findIndex((u)=>u.includes('/pacpolicys')), 'grant delete follows the serialized run');
+});
+
+test('Old synthetic controls are refused when the Real product mode is selected', async () => {
+  const f=fake();const controller=createProductController({env:ENV,fetchImpl:f.fetch});controller.select('real');
+  const srv=createApp({runtime:createRuntime(),realController:controller,env:{}}).listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r));
+  for(const p of ['/api/scenarios/normal/run','/api/kill']){const r=await fetch(`http://127.0.0.1:${srv.address().port}${p}`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});assert.equal(r.status,409);}
+  srv.closeAllConnections();await new Promise(r=>srv.close(r));
 });
 
 test('Run and Kill cannot overlap', async () => {

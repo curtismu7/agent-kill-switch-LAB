@@ -52,6 +52,7 @@ function buildApi(runtime, realController = null, blocked = null) {
 
     api.get('/scenarios', (_req, res) => res.json({ mode: runtime.mode, scenarios: runtime.scenarios.map(describeScenario) }));
     api.post('/scenarios/:id/run', (req, res) => {
+      if (realController?.sourceState?.().source === 'real') return res.status(409).json({ error: 'mock_only_operation', message: 'Original scripted scenarios and old Mock kill buttons are available only in Mock. Use the explicit configured product scope instead.' });
       if (!ID_RE.test(req.params.id) || !getScenario(req.params.id)) return bad(res, 'no such scenario', 404);
       if (req.body && Object.keys(req.body).length) return bad(res, 'running a scenario takes no parameters');
       const run = runtime.runScenario(req.params.id);
@@ -59,6 +60,7 @@ function buildApi(runtime, realController = null, blocked = null) {
       res.json({ mode: runtime.mode, run, state: runtime.snapshot() });
     });
     api.post('/scenarios/:id/step', (req, res) => {
+      if (realController?.sourceState?.().source === 'real') return res.status(409).json({ error: 'mock_only_operation', message: 'Use Mock for synthetic scenarios.' });
       if (!ID_RE.test(req.params.id) || !getScenario(req.params.id)) return bad(res, 'no such scenario', 404);
       if (req.body && Object.keys(req.body).length) return bad(res, 'stepping a scenario takes no parameters');
       const r = runtime.stepScenario(req.params.id);
@@ -72,6 +74,7 @@ function buildApi(runtime, realController = null, blocked = null) {
 
     // Operator endpoints. State-changing, so the CSRF guard above applies: a page on another origin cannot reach them.
     api.post('/kill', (req, res) => {
+      if (realController?.sourceState?.().source === 'real') return res.status(409).json({ error: 'mock_only_operation', message: 'Use the explicit scoped product kill, not the synthetic gateway kill.' });
       const { value, error } = operatorBody(req.body, 'kill');
       if (error) return bad(res, error);
       const r = runtime.kill(value);
