@@ -20,7 +20,7 @@ Ports: server 6550, Vite dev 6560, e2e 6570, tests 6580-6599. Slow mutation chec
 ## Rules that bite here
 
 - Loopback bind only; Host guard (421) and same-origin writes (403). No credential headers.
-- No real network, tenants, models or identifiers. Only `.invalid` / `.example` hosts. Netguard tests assert zero outbound attempts.
+- Original scenarios stay offline in-process Mock with no tenant/model identifiers. Only `.invalid` / `.example` hosts appear in committed fixtures. Netguard tests assert zero outbound attempts in Mock. Owner-run Real settings live only in this lab's own `.env`; only server-side explicit adapters may use the network, under the permit guard. Read [docs/REAL-PRODUCT-FEATURES.md](docs/REAL-PRODUCT-FEATURES.md) before changing an exact feature/stop claim. No live tests or tenant writes by agents.
 - All text from the server or the operator is rendered inert (React text, no `dangerouslySetInnerHTML`).
 - Test scripts use globs (`test/*.test.js`), never a directory (fails on Node 22).
 - Never use `crypto.generateKeyPairSync` or async `generateKeyPair` (aborts on Node 20 in CI).
@@ -44,7 +44,7 @@ Ports: server 6550, Vite dev 6560, e2e 6570, tests 6580-6599. Slow mutation chec
 
 - Edit `content/terms.json` and `content/stories.json`, then `npm run content-pack` (validates against `docs/content-pack.schema.json`). Commit the regenerated `content-pack.json`.
 - Shelf entry: `docs/shelf-entry.json` (catalog id D14, port 6550), tested by `scripts/shelf-entry.test.mjs`. Set `composeFile` to your checkout path.
-- Mock/Real (rule 19): mock only by design. `GET /api/info` (`source`, `realAvailable`, `realReason`) and `POST /api/mode` `{source}` in `server/src/app.js`; Real is always 409; test seam `createApp({ realAvailable: true })`. Header toggle: `web/src/components/ModeToggle.jsx`.
+- Mock/Real (rule 19): original scenarios remain mock. Configured Real product calls and distinct scopes use `realConfig.js`, `realController.js`, `realChain.js`, `scopes.js` with shared serialization and exact confirmation. See docs/REAL-PRODUCT-FEATURES.md; no live product result is inferred from a non-auth error. `createApp({realAvailable:true})` is test-only synthetic configuration. Header toggle via TopMenu.
 - Hosted build (`MODE=se-mock`, rule 18): mock only; `ks_ws` cookie per browser workspace; the public host is the only non-loopback Host. Details and the owner-approval gate: [docs/k8s.md](docs/k8s.md).
 - Run observability (rule 27): `server/src/runObs.js` (lab side: one stdout line per event, the run, the record) on top of the vendored `server/src/runObservability.js` and `web/src/run-observability/*` (shared canonical, pinned by `run-observability.sha256`, never edited; re-vendor from AI-DEMO-Standalone `shared/run-observability/`, procedure in its `ADDING-TO-A-LAB.md`). `events.js` calls `onEmit` for every stored event; the run log hangs off that, so a new event type needs a row in `rowOf` (or it is silently not a row). Mock only: every row is `simulated`. The panel needs the vendored `web/src/components/JsonPane.jsx` and the lab's `web/src/safeText.js`.
 - A new scenario goes in `server/src/scenarios.js` and must be described in the README (a docs test checks it).

@@ -19,6 +19,8 @@ import Tokens from "./components/Tokens.jsx";
 import TopMenu from "./top-menu/TopMenu";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ProductChain from "./components/ProductChain.jsx";
+import KillScopes from "./components/KillScopes.jsx";
 import ReturnLink from "./return-link/ReturnLink.jsx";
 import { readReturnContext } from "./return-link/returnTargets.js";
 import { scenarioFor } from "./handoffMap.js";
@@ -197,7 +199,7 @@ export default function App() {
     first.current = true;
     setVerify(null); setOverride(null); setIntervened(false); setResetKey((k) => k + 1);
     await refresh();
-    setStatus("Everything reset. The audit trail records the reset.");
+    setStatus("Local synthetic state and run evidence reset. No real client, key, grant or token state was restored.");
   });
 
   const onKill = (target) => guard(async () => {
@@ -265,6 +267,8 @@ export default function App() {
 
         <Story stage={stage} scenario={scenario} />
 
+        <KillScopes real={info?.source === "real"} />
+
         {showTalk && <TalkTrack />}
 
         <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agent-kill-switch-LAB#readme" />
@@ -317,6 +321,8 @@ export default function App() {
             <AuditPanel audit={audit} verify={verify} onVerify={onVerify} busy={busy} />
           </div>
         )}
+
+        <ProductChain source={info?.source === "real" ? "real" : "mock"} operator={operator} busy={busy} onKill={refresh} />
 
         <div className="panel">
           <RunObs run={run} tick={events.at(-1)?.seq ?? 0} source={info?.source === "real" ? "real" : "mock"} />

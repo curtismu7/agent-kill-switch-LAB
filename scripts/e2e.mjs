@@ -66,7 +66,7 @@ try {
   const reset = async () => {
     const button = page.getByRole('button', { name: 'Reset', exact: true });
     if (!(await button.isVisible())) await page.getByTestId('menu-button').click(); // phone: Reset is in the Menu sheet
-    await button.click(); await waitStatus(/Everything reset/);
+    await button.click(); await waitStatus(/Local synthetic state and run evidence reset/);
   };
 
   await page.goto(`${base}/`);

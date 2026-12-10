@@ -1,0 +1,15 @@
+title = "Agent Kill Switch local configuration placeholders"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+description = "Only a configuration identifier in this schema or its example, not a credential value."
+[rules.allowlist]
+description = "Narrow match solely on the environment setting name; no wildcard rule for other files."
+paths = [
+  '''^\.env\.example$''',
+  '''^server/src/realConfig\.js$''',
+]
+regexTarget = "match"
+regexes = ['''.*KS_PRIV_API_KEY.*''']

@@ -7,12 +7,18 @@ import { createClock } from '../src/clock.js';
 import { createRuntime } from '../src/runtime.js';
 import { T0, request } from './helpers.js';
 import { guardNetwork } from './netguard.js';
+import { createMockChain } from '../src/mockChain.js';
+
+function testProductController(realAvailable) {
+  const state = { source: realAvailable ? 'real' : 'mock' }; const mock = createMockChain();
+  return { available: () => realAvailable, reason: () => realAvailable ? null : 'Real is not configured for this in-process test controller.', sourceState: () => state, select(source) { if (source === 'real' && !realAvailable) return { ok: false }; state.source = source; return { ok: true }; }, scopes: () => ({}), state: () => mock.state(), run: () => mock.run(), kill: (b) => mock.kill(b), reset: () => mock.reset() };
+}
 
 // Port 0: the OS picks a free loopback port, so this file never collides with the numbered slices of the other files.
 async function withApp(fn, { realAvailable = false } = {}) {
   const guard = guardNetwork();
   const runtime = createRuntime({ clock: createClock({ fixed: T0 }) });
-  const srv = createApp({ runtime, realAvailable }).listen(0, '127.0.0.1');
+  const srv = createApp({ runtime, realController: testProductController(realAvailable), realAvailable }).listen(0, '127.0.0.1');
   await new Promise((r) => { srv.once('listening', r); });
   const { port } = srv.address();
   const call = (method, path, body) => request(port, method, path, { body });
@@ -24,13 +30,13 @@ test('GET /api/info: Mock by default, Real not available, with the reason', () =
   const i = await info();
   assert.equal(i.source, 'mock');
   assert.equal(i.realAvailable, false);
-  assert.match(i.realReason, /mock only by design and has no real server to call/);
+  assert.match(i.realReason, /not configured/);
 }));
 
 test('POST /api/mode real is refused with 409 and the mode stays Mock; mock is accepted', () => withApp(async ({ mode, info }) => {
   const r = await mode({ source: 'real' });
   assert.equal(r.status, 409);
-  assert.match(r.json.message, /no real server to call/);
+  assert.match(r.json.message, /not configured/);
   assert.equal((await info()).source, 'mock');
   const m = await mode({ source: 'mock' });
   assert.equal(m.status, 200);

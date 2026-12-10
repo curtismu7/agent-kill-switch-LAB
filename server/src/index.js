@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import { startHttpServer } from './app.js';
 import { allPassed, runChecks } from './doctor.js';
 

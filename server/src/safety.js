@@ -94,7 +94,7 @@ export function makeGuards({ publicHost = null, allowedHosts = new Set() } = {})
 // No credential is ever accepted or used. A request that carries one is refused, not ignored.
 // Cookies: the only cookie this server reads is the workspace id (ks_ws, see workspaces.js). It is a random session id that
 // selects a demo workspace; it is not a credential and it is never sent anywhere.
-const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'x-api-key'];
+const CREDENTIAL_HEADERS = ['authorization', 'proxy-authorization', 'x-api-key', 'x-api-secret'];
 export function credentialGuard(req, res, next) {
   if (CREDENTIAL_HEADERS.some((h) => req.headers[h] !== undefined)) {
     return res.status(400).json({ error: 'credentials_not_accepted', message: 'this server accepts and uses no credentials' });

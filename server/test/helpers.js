@@ -41,7 +41,8 @@ const isFree = (port) => new Promise((resolve) => {
 const cursor = {};
 export async function freePort(slice) {
   const first = BASES[slice]; const last = SLICE_END[slice];
-  const start = cursor[slice] ?? first;
+  const next = cursor[slice] ?? first;
+  const start = next > last ? first : next;
   const order = [];
   for (let p = start; p <= last; p += 1) order.push(p);
   for (let p = first; p < start; p += 1) order.push(p);
