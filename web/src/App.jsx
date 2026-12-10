@@ -19,6 +19,8 @@ import Tokens from "./components/Tokens.jsx";
 import TopMenu from "./top-menu/TopMenu";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ProductChain from "./components/ProductChain.jsx";
+import KillScopes from "./components/KillScopes.jsx";
 import ReturnLink from "./return-link/ReturnLink.jsx";
 import { readReturnContext } from "./return-link/returnTargets.js";
 import { scenarioFor } from "./handoffMap.js";
@@ -30,7 +32,7 @@ import ModeModal from "./mode-modal/ModeModal.jsx";
 const MODE_LINES = {
   mock: "Everything here is a mock: a scripted agent, a stub token service and a mock gateway. No tenant, no real model, nothing leaves 127.0.0.1, and every number is invented.",
   hosted: "Hosted simulation: this is a mock on a shared demo host. No tenant, no real model and no real agent is involved, and every number is invented.",
-  real: "Real is not available in this build: the lab is mock only by design and has no real server to call, so everything here is still a mock and every number is invented.",
+  real: "REAL configured: selected calls execute against your configured PingOne Authorize, PingOne Privilege and PingFederate services and can revoke configured client/delegation/key state. The original synthetic scenarios remain MOCK; their simulated values are not product limits. Stop only a scope you meant to change. Reset never undoes real state.",
 };
 
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
@@ -123,7 +125,8 @@ export default function App() {
   const nowMs = snap ? Date.parse(snap.now) : 0;
   const tokens = useMemo(() => deriveTokens(events), [events]);
   const gaps = useMemo(() => deriveGaps(events), [events]);
-  const agents = snap?.agents || [];
+  const isReal = info?.source === "real";
+  const agents = isReal ? [] : snap?.agents || [];
   const global = snap?.global || { state: "armed", gapMs: null, leakedCalls: 0 };
   const config = snap?.gateway || { tokenValidation: "introspect", flagCheck: true, revocationSyncMs: 30000, tokenTtlMs: 60000 };
   const lastEntry = run?.transcript?.at(-1) || null;
@@ -197,7 +200,7 @@ export default function App() {
     first.current = true;
     setVerify(null); setOverride(null); setIntervened(false); setResetKey((k) => k + 1);
     await refresh();
-    setStatus("Everything reset. The audit trail records the reset.");
+    setStatus("Local synthetic state and run evidence reset. No real client, key, grant or token state was restored.");
   });
 
   const onKill = (target) => guard(async () => {
@@ -263,23 +266,26 @@ export default function App() {
         {health?.unreachable && <p className="banner" role="alert">The health endpoint did not answer.</p>}
         <div className="sr-only" role="alert" data-testid="stop-alert">{alertText}</div>
 
+        {isReal && <p className="hint">Original scenarios, diagram, caps and old Kill buttons below are <strong>MOCK / previous synthetic evidence only</strong>. They do not execute in Real. Actual configured operations appear in the scope and product-evidence panels.</p>}
         <Story stage={stage} scenario={scenario} />
+
+        <KillScopes real={info?.source === "real"} />
 
         {showTalk && <TalkTrack />}
 
         <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/agent-kill-switch-LAB#readme" />
 
         <section className="panel controls" aria-labelledby="ctl-h">
-          <h2 id="ctl-h"><span className="step-num" data-n="1" aria-hidden="true"></span>Run it</h2>
+          <h2 id="ctl-h"><span className="step-num" data-n="1" aria-hidden="true"></span>{isReal ? "Synthetic scenarios · MOCK (previous runs only)" : "Run it · MOCK"}</h2>
           <div className="ctl-row">
             <label>Scenario
               <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} data-testid="scenario-select">
                 {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
               </select>
             </label>
-            <button type="button" className="btn primary" onClick={onRun} disabled={busy || !scenarioId}>Run</button>
-            <button type="button" className="btn" onClick={onStep} disabled={busy || !scenarioId}>Step</button>
-            <button type="button" className="btn" onClick={onSimulate} disabled={!scenarioId} aria-pressed={simulating}>{simulating ? "Pause" : "Simulate"}</button>
+            <button type="button" className="btn primary" onClick={onRun} disabled={isReal || busy || !scenarioId}>Run</button>
+            <button type="button" className="btn" onClick={onStep} disabled={isReal || busy || !scenarioId}>Step</button>
+            <button type="button" className="btn" onClick={onSimulate} disabled={isReal || !scenarioId} aria-pressed={simulating}>{simulating ? "Pause" : "Simulate"}</button>
             <label>Speed
               <select value={speed} onChange={(e) => setSpeed(e.target.value)}>
                 {SPEEDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
@@ -317,6 +323,8 @@ export default function App() {
             <AuditPanel audit={audit} verify={verify} onVerify={onVerify} busy={busy} />
           </div>
         )}
+
+        <ProductChain source={info?.source === "real" ? "real" : "mock"} operator={operator} busy={busy} onKill={refresh} />
 
         <div className="panel">
           <RunObs run={run} tick={events.at(-1)?.seq ?? 0} source={info?.source === "real" ? "real" : "mock"} />

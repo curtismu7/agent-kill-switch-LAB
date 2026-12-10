@@ -175,7 +175,7 @@ test("no modal until both /api/info and the state call have answered, so a hoste
   expect(screen.queryByTestId("mode-modal")).toBeNull();
 });
 
-test("when the server reports Real the modal says REAL and that the lab has no real server to call, and a dismissed MOCK does not hide it", async () => {
+test("when the server reports Real the modal labels the configured ping calls, keeps old synthetic scenarios Mock and does not offer synthetic kills", async () => {
   setup();
   let source = "mock";
   api.getInfo.mockImplementation(async () => ({ ...MOCK_INFO, realAvailable: true, source }));
@@ -186,7 +186,11 @@ test("when the server reports Real the modal says REAL and that the lab has no r
   await userEvent.click(await screen.findByTestId("mode-real"));
   await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
   expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL/);
-  expect(screen.getByTestId("mode-modal")).toHaveTextContent(/Real is not available in this build: the lab is mock only by design and has no real server to call/);
+  expect(screen.getByTestId("mode-modal")).toHaveTextContent(/REAL configured/);
+  expect(screen.getByTestId("mode-modal")).toHaveTextContent(/original synthetic scenarios remain MOCK/);
+  expect(screen.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+  expect(screen.getByRole('heading', { name: /MOCK \(previous runs only\)/ })).toBeInTheDocument();
+  expect(screen.queryByTestId("switch-agent-alpha")).toBeNull();
 });
 
 test("the Mock/Real toggle is in the header: Mock pressed, Real disabled with the server's reason as its tooltip", async () => {
@@ -207,11 +211,12 @@ test("clicking the toggle POSTs the mode, then loads info, scenarios and state a
   api.setMode.mockImplementation(async (s) => { source = s; return { ...MOCK_INFO, realAvailable: true, source }; });
   render(<App />);
   await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"));
-  await screen.findByTestId("gauges-agent-alpha");
+  expect(screen.queryByTestId("gauges-agent-alpha")).toBeNull();
   const before = { scenarios: api.getScenarios.mock.calls.length, state: api.getState.mock.calls.length, health: api.getHealth.mock.calls.length };
   await userEvent.click(screen.getByTestId("mode-mock"));
   expect(api.setMode).toHaveBeenCalledWith("mock");
   await waitFor(() => expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true"));
+  await screen.findByTestId("gauges-agent-alpha");
   await waitFor(() => expect(api.getScenarios.mock.calls.length).toBe(before.scenarios + 1));
   expect(api.getHealth.mock.calls.length).toBe(before.health + 1);
   expect(api.getState.mock.calls.length).toBeGreaterThan(before.state);

@@ -4,6 +4,7 @@ import { AGENTS, DEFAULT_GATEWAY, DEFAULT_LIMITS, MODELS, TOOLS } from './policy
 import { SCENARIOS } from './scenarios.js';
 import { PORT_MAX, PORT_MIN, assertBindAllowed, bindHost, portInRange, serverPort } from './safety.js';
 import { modeChecks } from './mode.js';
+import { realConfig } from './realConfig.js';
 
 export function runChecks({ env = process.env } = {}) {
   const checks = [];
@@ -31,7 +32,10 @@ export function runChecks({ env = process.env } = {}) {
   }
   add('tables', bad.length === 0 ? 'pass' : 'fail', bad.length ? [...new Set(bad)].join('; ') : `${Object.keys(AGENTS).length} agents, ${Object.keys(TOOLS).length} tools, ${Object.keys(MODELS).length} models, ${SCENARIOS.length} scenarios, all with an expected end state`);
 
-  add('outbound', 'pass', 'no outbound settings: the gateway, token service and tools are in-process; no credential is accepted or sent');
+  const real = realConfig(env);
+  add('outbound', 'pass', real.configured
+    ? 'Real configured: only the explicit Ping product fetches may egress, and only to configured HTTPS hosts with a short netguard permit; Mock has no permits.'
+    : 'Mock/product chain is offline; no credential is accepted. Real is unavailable until its exact local settings are complete.');
   return checks;
 }
 
